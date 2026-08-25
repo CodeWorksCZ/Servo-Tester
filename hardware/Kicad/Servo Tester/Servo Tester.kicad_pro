@@ -544,7 +544,7 @@
       {
         "name": "Batt",
         "pcb_color": "rgb(0, 194, 0)",
-        "priority": 0,
+        "priority": 1,
         "schematic_color": "rgb(0, 194, 0)",
         "track_width": 1.0,
         "tuning_profile": ""
@@ -552,7 +552,7 @@
       {
         "name": "Controls",
         "pcb_color": "rgb(76, 114, 255)",
-        "priority": 1,
+        "priority": 2,
         "schematic_color": "rgb(76, 114, 255)",
         "tuning_profile": ""
       },
@@ -560,14 +560,21 @@
         "diff_pair_width": 0.25,
         "name": "Current_Measurement",
         "pcb_color": "rgb(255, 36, 38)",
-        "priority": 2,
+        "priority": 3,
         "schematic_color": "rgb(255, 36, 38)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "GNDPWR",
+        "pcb_color": "rgb(255, 229, 191)",
+        "priority": 0,
+        "schematic_color": "rgb(255, 229, 191)",
         "tuning_profile": ""
       },
       {
         "name": "OLED",
         "pcb_color": "rgb(255, 195, 62)",
-        "priority": 3,
+        "priority": 4,
         "schematic_color": "rgb(255, 195, 62)",
         "tuning_profile": ""
       }
@@ -597,6 +604,10 @@
       {
         "netclass": "Batt",
         "pattern": "/BATT*"
+      },
+      {
+        "netclass": "GNDPWR",
+        "pattern": "GNDPWR*"
       }
     ]
   },
@@ -844,7 +855,7 @@
         "uuid": "199f2a41-8281-42b7-b232-0ffaddf01720"
       }
     ],
-    "used_designators": "J4,SW1-2",
+    "used_designators": "",
     "variants": []
   },
   "sheets": [
