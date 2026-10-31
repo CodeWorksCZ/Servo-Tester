@@ -175,6 +175,7 @@ void AppController::drawUi()
           savedSettings_.maxPulseUs,
           savedSettings_.reverse,
           hvMode_,
+          servoRailVoltageV_,
           modeLabel(),
           controlMode_ == CONTROL_SWEEP,
           sweepCycleCounter_,
@@ -186,6 +187,7 @@ void AppController::drawUi()
       DisplayUi::drawGaugeScreen(
           gaugePercent,
           hvMode_,
+          servoRailVoltageV_,
           modeLabel());
     }
     else if (statusScreen_ == SCREEN_CURRENT)
@@ -202,6 +204,7 @@ void AppController::drawUi()
           inaMonitor_.critCh2(),
           inaMonitor_.critCh3(),
           hvMode_,
+          servoRailVoltageV_,
           modeLabel());
     }
     else if (statusScreen_ == SCREEN_VBUS)
@@ -221,6 +224,7 @@ void AppController::drawUi()
           inaMonitor_.critCh2(),
           inaMonitor_.critCh3(),
           hvMode_,
+          servoRailVoltageV_,
           modeLabel());
     }
     else
@@ -231,6 +235,7 @@ void AppController::drawUi()
           inaMonitor_.peakCh2mA(),
           inaMonitor_.peakCh3mA(),
           hvMode_,
+          servoRailVoltageV_,
           modeLabel());
     }
 
@@ -500,7 +505,7 @@ float AppController::readServoRailVoltageV() const
   const int raw = analogRead(Config::SERVO_VSENSE_PIN);
   const float adcV = (static_cast<float>(raw) * Config::SERVO_VSENSE_ADC_REF_V) / 1023.0f;
   const float ratio = (Config::SERVO_VSENSE_R1_OHMS + Config::SERVO_VSENSE_R2_OHMS) / Config::SERVO_VSENSE_R2_OHMS;
-  return adcV * ratio;
+  return adcV * ratio * Config::SERVO_VSENSE_CAL_FACTOR;
 }
 
 void AppController::updateAlertLed() const
@@ -735,7 +740,15 @@ void AppController::update()
   {
     // Automatic mode detection from measured servo rail voltage.
     servoRailVoltageV_ = readServoRailVoltageV();
-    hvMode_ = (servoRailVoltageV_ >= Config::SERVO_VSENSE_HV_THRESHOLD_V);
+    if (hvMode_)
+    {
+      hvMode_ = servoRailVoltageV_ >=
+                (Config::SERVO_VSENSE_HV_THRESHOLD_V - Config::SERVO_VSENSE_HV_HYSTERESIS_V);
+    }
+    else
+    {
+      hvMode_ = servoRailVoltageV_ >= Config::SERVO_VSENSE_HV_THRESHOLD_V;
+    }
   }
 
   const bool upPressed = ButtonInput::updatePressed(buttonUp_, nowMs);

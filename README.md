@@ -23,6 +23,7 @@ User manual: `MANUAL.md`
 - LED startup self-test
 - Automatic unit display (`mA` / `A`) on current screens
 - Servo rail mode detection (`STD` / `HV`) from ADC voltage sensing on `A1`
+- Measured servo rail voltage shown in the OLED header, with configurable calibration
 - Compile-time UI language selection through `include/config.h` and `include/lang.h`
 - Minimal serial debug line for INA3221 communication check at boot
 
@@ -71,6 +72,9 @@ Full mapping is in `pins.txt`.
 
 Main configuration is in `include/config.h`.
 
+To calibrate the servo rail voltage, compare the OLED reading with a multimeter
+and set `SERVO_VSENSE_CAL_FACTOR` to `multimeter voltage / OLED voltage`.
+
 You can adjust:
 
 - UI language (`SERVO_TESTER_LANGUAGE`)
@@ -80,7 +84,7 @@ You can adjust:
 - sweep timing and limits
 - burn-in cycle count limits
 - INA3221 shunt values and calibration factors
-- ADC divider and HV threshold
+- ADC divider, voltage calibration, and HV threshold
 - LED polarity and optional LED outputs
 
 ### UI Language

@@ -244,6 +244,12 @@ The active mode is shown on the OLED and can also be indicated by LEDs:
 - `D7`: STD mode LED
 - `D8`: HV mode LED
 
+The measured servo rail voltage is shown in the OLED header. To calibrate it,
+compare the reading with a multimeter and set `SERVO_VSENSE_CAL_FACTOR` in
+`include/config.h` to `multimeter voltage / OLED voltage`. For example, if the
+OLED shows `4.8 V` while the multimeter reads `5.0 V`, use a factor of about
+`1.042`.
+
 ## 11. Language Selection
 
 The OLED language is selected at compile time in `include/config.h`:

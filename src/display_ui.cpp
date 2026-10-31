@@ -115,7 +115,7 @@ void printAlertToken(bool warn, bool crit)
   }
 }
 
-void drawHeader(const __FlashStringHelper *title, bool hvMode, const char *modeLabel)
+void drawHeader(const __FlashStringHelper *title, bool hvMode, float servoRailVoltageV, const char *modeLabel)
 {
   // Common two-line header shared by all runtime screens.
   display.setTextSize(1);
@@ -131,6 +131,9 @@ void drawHeader(const __FlashStringHelper *title, bool hvMode, const char *modeL
   display.setCursor(0, 9);
   display.print(TXT_HEADER_POWER);
   display.print(hvMode ? TXT_POWER_HV : TXT_POWER_STD);
+  display.setCursor(78, 9);
+  display.print(servoRailVoltageV, 1);
+  display.print(F("V"));
 
   display.drawFastHLine(0, 18, Config::SCREEN_WIDTH, SSD1306_WHITE);
 }
@@ -161,13 +164,14 @@ void drawStatusScreen(
     uint16_t maxPulseUs,
     bool reverse,
     bool hvMode,
+    float servoRailVoltageV,
     const char *modeLabel,
     bool showSwpCounter,
     uint32_t swpCounter,
     uint16_t burnCycles)
 {
   display.clearDisplay();
-  drawHeader(TXT_SCREEN_STATUS, hvMode, modeLabel);
+  drawHeader(TXT_SCREEN_STATUS, hvMode, servoRailVoltageV, modeLabel);
 
   display.setCursor(0, 22);
   display.print(TXT_PULSE);
@@ -213,10 +217,10 @@ void drawStatusScreen(
   display.display();
 }
 
-void drawGaugeScreen(uint8_t valuePercent, bool hvMode, const char *modeLabel)
+void drawGaugeScreen(uint8_t valuePercent, bool hvMode, float servoRailVoltageV, const char *modeLabel)
 {
   display.clearDisplay();
-  drawHeader(TXT_SCREEN_GAUGE, hvMode, modeLabel);
+  drawHeader(TXT_SCREEN_GAUGE, hvMode, servoRailVoltageV, modeLabel);
 
   for (uint8_t i = 0; i < (GAUGE_POINT_COUNT - 1); ++i)
   {
@@ -253,10 +257,11 @@ void drawCurrentScreen(
     bool critCh2,
     bool critCh3,
     bool hvMode,
+    float servoRailVoltageV,
     const char *modeLabel)
 {
   display.clearDisplay();
-  drawHeader(TXT_SCREEN_CURRENT, hvMode, modeLabel);
+  drawHeader(TXT_SCREEN_CURRENT, hvMode, servoRailVoltageV, modeLabel);
 
   if (!sensorReady)
   {
@@ -308,10 +313,11 @@ void drawVoltageScreen(
     bool critCh2,
     bool critCh3,
     bool hvMode,
+    float servoRailVoltageV,
     const char *modeLabel)
 {
   display.clearDisplay();
-  drawHeader(TXT_SCREEN_VBUS, hvMode, modeLabel);
+  drawHeader(TXT_SCREEN_VBUS, hvMode, servoRailVoltageV, modeLabel);
 
   if (!sensorReady)
   {
@@ -351,10 +357,10 @@ void drawVoltageScreen(
   display.display();
 }
 
-void drawCurrentPeakScreen(bool sensorReady, float peakCh1mA, float peakCh2mA, float peakCh3mA, bool hvMode, const char *modeLabel)
+void drawCurrentPeakScreen(bool sensorReady, float peakCh1mA, float peakCh2mA, float peakCh3mA, bool hvMode, float servoRailVoltageV, const char *modeLabel)
 {
   display.clearDisplay();
-  drawHeader(TXT_SCREEN_PEAK, hvMode, modeLabel);
+  drawHeader(TXT_SCREEN_PEAK, hvMode, servoRailVoltageV, modeLabel);
 
   if (!sensorReady)
   {

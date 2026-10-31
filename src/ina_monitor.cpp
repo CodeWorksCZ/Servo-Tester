@@ -24,13 +24,6 @@ void InaMonitor::begin(TwoWire &wire)
     g_inaDevice.setAveragingMode(INA3221_AVG_16_SAMPLES);
     g_inaDevice.setBusVoltageConvTime(INA3221_CONVTIME_1MS);
     g_inaDevice.setShuntVoltageConvTime(INA3221_CONVTIME_1MS);
-    // Configure hardware warning/critical thresholds.
-    g_inaDevice.setWarningAlertThreshold(0, Config::INA3221_WARN_MA_CH1 / 1000.0f);
-    g_inaDevice.setWarningAlertThreshold(1, Config::INA3221_WARN_MA_CH2 / 1000.0f);
-    g_inaDevice.setWarningAlertThreshold(2, Config::INA3221_WARN_MA_CH3 / 1000.0f);
-    g_inaDevice.setCriticalAlertThreshold(0, Config::INA3221_CRIT_MA_CH1 / 1000.0f);
-    g_inaDevice.setCriticalAlertThreshold(1, Config::INA3221_CRIT_MA_CH2 / 1000.0f);
-    g_inaDevice.setCriticalAlertThreshold(2, Config::INA3221_CRIT_MA_CH3 / 1000.0f);
   }
 }
 
@@ -91,12 +84,12 @@ void InaMonitor::update(const unsigned long nowMs)
   const bool ch3Valid = busCh3V_ >= Config::INA3221_ALERT_MIN_BUS_V;
 
   // Suppress false alerts on unpowered/floating channels.
-  warnCh1_ = ch1Valid && ((flags_ & INA3221_WARN_CH1) != 0);
-  warnCh2_ = ch2Valid && ((flags_ & INA3221_WARN_CH2) != 0);
-  warnCh3_ = ch3Valid && ((flags_ & INA3221_WARN_CH3) != 0);
-  critCh1_ = ch1Valid && ((flags_ & INA3221_CRITICAL_CH1) != 0);
-  critCh2_ = ch2Valid && ((flags_ & INA3221_CRITICAL_CH2) != 0);
-  critCh3_ = ch3Valid && ((flags_ & INA3221_CRITICAL_CH3) != 0);
+  warnCh1_ = ch1Valid && (ch1mA_ >= Config::INA3221_WARN_MA_CH1);
+  warnCh2_ = ch2Valid && (ch2mA_ >= Config::INA3221_WARN_MA_CH2);
+  warnCh3_ = ch3Valid && (ch3mA_ >= Config::INA3221_WARN_MA_CH3);
+  critCh1_ = ch1Valid && (ch1mA_ >= Config::INA3221_CRIT_MA_CH1);
+  critCh2_ = ch2Valid && (ch2mA_ >= Config::INA3221_CRIT_MA_CH2);
+  critCh3_ = ch3Valid && (ch3mA_ >= Config::INA3221_CRIT_MA_CH3);
 }
 
 bool InaMonitor::ready() const

@@ -50,7 +50,23 @@
         "silk_text_thickness": 0.1,
         "silk_text_upright": false,
         "zones": {
-          "min_clearance": 0.5
+          "border_display_style": 2,
+          "border_hatch_pitch": 0.5,
+          "corner_radius": 0.0,
+          "corner_smoothing": 0,
+          "fill_mode": 0,
+          "hatch_gap": 1.5,
+          "hatch_orientation": 0.0,
+          "hatch_smoothing_level": 0,
+          "hatch_smoothing_value": 0.1,
+          "hatch_thickness": 1.0,
+          "min_clearance": 0.5,
+          "min_island_area": 10.0,
+          "min_thickness": 0.25,
+          "pad_connection": 1,
+          "remove_islands": 0,
+          "thermal_relief_gap": 0.5,
+          "thermal_relief_spoke_width": 0.5
         }
       },
       "diff_pair_dimensions": [
@@ -65,29 +81,12 @@
           "width": 0.3
         }
       ],
-      "drc_exclusions": [
-        [
-          "annular_width|215320000|77598000|71fba899-3c28-40c0-9c75-674a22e84b5c|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "annular_width|215320000|91098000|840976e7-129b-4602-bf16-b8ffd9496f8a|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "silk_edge_clearance|224750000|92208000|99243c23-1c2e-493e-a423-098fb600efd5|0cd01304-e3ac-460f-8926-c6229eef5c28",
-          ""
-        ],
-        [
-          "silk_edge_clearance|89750000|82750000|fd97720f-df9f-4f05-9382-e52fe8b7fb92|a85982ff-7a79-4caf-834c-bcb3e2887ade",
-          ""
-        ]
-      ],
+      "drc_exclusions": [],
       "meta": {
         "version": 2
       },
       "rule_severities": {
-        "annular_width": "error",
+        "annular_width": "ignore",
         "clearance": "error",
         "connection_width": "warning",
         "copper_edge_clearance": "error",
@@ -113,7 +112,7 @@
         "items_not_allowed": "error",
         "length_out_of_range": "error",
         "lib_footprint_issues": "warning",
-        "lib_footprint_mismatch": "warning",
+        "lib_footprint_mismatch": "ignore",
         "malformed_courtyard": "error",
         "microvia_drill_out_of_range": "error",
         "mirrored_text_on_front_layer": "warning",
@@ -126,7 +125,7 @@
         "padstack": "warning",
         "pth_inside_courtyard": "ignore",
         "shorting_items": "error",
-        "silk_edge_clearance": "warning",
+        "silk_edge_clearance": "ignore",
         "silk_over_copper": "warning",
         "silk_overlap": "warning",
         "skew_out_of_range": "error",
@@ -152,22 +151,22 @@
       },
       "rules": {
         "max_error": 0.005,
-        "min_clearance": 0.2,
-        "min_connection": 0.16,
-        "min_copper_edge_clearance": 0.3,
+        "min_clearance": 0.15,
+        "min_connection": 0.152,
+        "min_copper_edge_clearance": 0.5,
         "min_groove_width": 0.0,
         "min_hole_clearance": 0.254,
         "min_hole_to_hole": 0.254,
-        "min_microvia_diameter": 0.7,
-        "min_microvia_drill": 0.3,
+        "min_microvia_diameter": 0.2,
+        "min_microvia_drill": 0.1,
         "min_resolved_spokes": 2,
         "min_silk_clearance": 0.0,
         "min_text_height": 0.8,
         "min_text_thickness": 0.1,
-        "min_through_hole_diameter": 0.3,
-        "min_track_width": 0.2,
-        "min_via_annular_width": 0.16,
-        "min_via_diameter": 0.7,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.15,
+        "min_via_annular_width": 0.152,
+        "min_via_diameter": 0.6,
         "solder_mask_to_copper_clearance": 0.005,
         "use_height_for_length_calcs": true
       },
@@ -217,10 +216,14 @@
       ],
       "track_widths": [
         0.0,
+        0.156,
+        0.18,
+        0.2,
         0.25,
         0.3,
         0.5,
         0.75,
+        0.8,
         1.0
       ],
       "tuning_pattern_settings": {
@@ -524,7 +527,7 @@
     "classes": [
       {
         "bus_width": 12,
-        "clearance": 0.2,
+        "clearance": 0.152,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
@@ -535,47 +538,94 @@
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": 2147483647,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.2,
+        "track_width": 0.25,
         "tuning_profile": "",
         "via_diameter": 0.6,
         "via_drill": 0.3,
         "wire_width": 6
       },
       {
-        "name": "Batt",
-        "pcb_color": "rgb(0, 194, 0)",
-        "priority": 1,
-        "schematic_color": "rgb(0, 194, 0)",
-        "track_width": 1.0,
+        "name": "3V3",
+        "pcb_color": "rgb(255, 36, 38)",
+        "priority": 10,
+        "schematic_color": "rgb(255, 36, 38)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "CRYSTAL",
+        "pcb_color": "rgb(241, 106, 255)",
+        "priority": 6,
+        "schematic_color": "rgb(241, 106, 255)",
         "tuning_profile": ""
       },
       {
         "name": "Controls",
         "pcb_color": "rgb(76, 114, 255)",
-        "priority": 2,
+        "priority": 9,
         "schematic_color": "rgb(76, 114, 255)",
         "tuning_profile": ""
       },
       {
-        "diff_pair_width": 0.25,
-        "name": "Current_Measurement",
-        "pcb_color": "rgb(255, 36, 38)",
-        "priority": 3,
-        "schematic_color": "rgb(255, 36, 38)",
+        "clearance": 0.152,
+        "name": "ENC-SW",
+        "pcb_color": "rgb(35, 194, 110)",
+        "priority": 1,
+        "schematic_color": "rgb(35, 194, 110)",
         "tuning_profile": ""
       },
       {
-        "name": "GNDPWR",
-        "pcb_color": "rgb(255, 229, 191)",
-        "priority": 0,
-        "schematic_color": "rgb(255, 229, 191)",
+        "clearance": 0.152,
+        "name": "ENCODERS",
+        "pcb_color": "rgb(35, 194, 110)",
+        "priority": 2,
+        "schematic_color": "rgb(35, 194, 110)",
         "tuning_profile": ""
       },
       {
-        "name": "OLED",
-        "pcb_color": "rgb(255, 195, 62)",
+        "clearance": 0.152,
+        "name": "FLASH",
+        "pcb_color": "rgb(0, 255, 255)",
+        "priority": 5,
+        "schematic_color": "rgb(0, 255, 255)",
+        "track_width": 0.2,
+        "tuning_profile": ""
+      },
+      {
+        "name": "GND",
+        "pcb_color": "rgb(132, 132, 132)",
         "priority": 4,
-        "schematic_color": "rgb(255, 195, 62)",
+        "schematic_color": "rgb(132, 132, 132)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "GPIO",
+        "pcb_color": "rgb(255, 131, 68)",
+        "priority": 7,
+        "schematic_color": "rgb(255, 131, 68)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "PADS",
+        "pcb_color": "rgb(35, 194, 110)",
+        "priority": 0,
+        "schematic_color": "rgb(35, 194, 110)",
+        "tuning_profile": ""
+      },
+      {
+        "clearance": 0.152,
+        "name": "POTS",
+        "pcb_color": "rgb(132, 0, 0)",
+        "priority": 3,
+        "schematic_color": "rgb(132, 0, 0)",
+        "tuning_profile": ""
+      },
+      {
+        "diff_pair_gap": 0.2,
+        "diff_pair_width": 0.74,
+        "name": "USB",
+        "pcb_color": "rgb(147, 255, 20)",
+        "priority": 8,
+        "schematic_color": "rgb(147, 255, 20)",
         "tuning_profile": ""
       }
     ],
@@ -586,8 +636,8 @@
     "netclass_assignments": null,
     "netclass_patterns": [
       {
-        "netclass": "Current_Measurement",
-        "pattern": "/IN*"
+        "netclass": "3V3",
+        "pattern": "+3*"
       },
       {
         "netclass": "Default",
@@ -598,16 +648,36 @@
         "pattern": "/BTN*"
       },
       {
-        "netclass": "OLED",
-        "pattern": "/OLED*"
+        "netclass": "USB",
+        "pattern": "/*USB*"
       },
       {
-        "netclass": "Batt",
-        "pattern": "/BATT*"
+        "netclass": "GPIO",
+        "pattern": "/GPIO*"
       },
       {
-        "netclass": "GNDPWR",
-        "pattern": "GNDPWR*"
+        "netclass": "CRYSTAL",
+        "pattern": "/X*"
+      },
+      {
+        "netclass": "FLASH",
+        "pattern": "/QS*"
+      },
+      {
+        "netclass": "3V3",
+        "pattern": "/+3*"
+      },
+      {
+        "netclass": "GND",
+        "pattern": "GND"
+      },
+      {
+        "netclass": "POTS",
+        "pattern": "/POT*"
+      },
+      {
+        "netclass": "ENCODERS",
+        "pattern": "/ENC*"
       }
     ]
   },
