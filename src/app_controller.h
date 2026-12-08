@@ -29,13 +29,12 @@ private:
   void cycleControlMode(int8_t direction);
   void enterSettingsMenu();
   void exitSettingsMenu(bool save);
-  void adjustCurrentSetting(int16_t delta);
-  uint16_t computeSweepStepIntervalMs(const Settings &settings) const;
+  void adjustCurrentSetting(int8_t direction, bool fast);
   void updateServoOutput(unsigned long nowMs);
   float readServoRailVoltageV() const;
   void updateAlertLed() const;
   void updatePowerModeLeds() const;
-  void handleUiInput(bool upPressed, bool downPressed, bool selectShortPress, bool selectLongPress);
+  void handleUiInput(ButtonEvent upEvent, ButtonEvent downEvent, bool selectShortPress, bool selectLongPress);
 
   // Hardware/service modules.
   Servo servoOutput_{};
@@ -63,9 +62,10 @@ private:
   uint32_t sweepCycleCounter_ = 0;
   bool sweepReachedMax_ = false;
   bool sweepBurnDone_ = false;
+  uint32_t sweepTravelAccum_ = 0; // Sub-microsecond travel remainder (us * ms units).
 
   // Periodic task timing.
-  unsigned long lastSweepStepMs_ = 0;
+  unsigned long lastSweepUpdateMs_ = 0;
   unsigned long lastUiDrawMs_ = 0;
 
   // Display and detected power mode.

@@ -18,7 +18,7 @@ void init(ButtonState &button, uint8_t pin)
   button.longPressSent = false;
 }
 
-bool updatePressed(ButtonState &button, const unsigned long nowMs)
+ButtonEvent updatePressed(ButtonState &button, const unsigned long nowMs)
 {
   // Raw read with configurable active level (LOW or HIGH pressed).
   const bool reading = Config::BUTTON_ACTIVE_LOW ? (digitalRead(button.pin) == LOW) : (digitalRead(button.pin) == HIGH);
@@ -36,11 +36,25 @@ bool updatePressed(ButtonState &button, const unsigned long nowMs)
     button.stablePressed = reading;
     if (button.stablePressed)
     {
-      return true;
+      button.nextRepeatMs = nowMs + Config::BUTTON_REPEAT_DELAY_MS;
+      button.repeatCount = 0;
+      return BUTTON_PRESS;
     }
+    return BUTTON_NONE;
   }
 
-  return false;
+  // Auto-repeat while held (wrap-safe time comparison).
+  if (button.stablePressed && static_cast<long>(nowMs - button.nextRepeatMs) >= 0)
+  {
+    button.nextRepeatMs = nowMs + Config::BUTTON_REPEAT_INTERVAL_MS;
+    if (button.repeatCount < 255)
+    {
+      ++button.repeatCount;
+    }
+    return BUTTON_REPEAT;
+  }
+
+  return BUTTON_NONE;
 }
 
 void updateSelectEvents(ButtonState &button, const unsigned long nowMs, bool &shortPress, bool &longPress)

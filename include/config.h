@@ -27,10 +27,10 @@ constexpr uint8_t SERVO_PIN = 6;
 constexpr uint8_t POT_PIN = A0;
 // Servo rail voltage sensing (ADC)
 constexpr uint8_t SERVO_VSENSE_PIN = A1;
-constexpr float SERVO_VSENSE_R1_OHMS = 180000.0f; // top resistor to V+
-constexpr float SERVO_VSENSE_R2_OHMS = 100000.0f; // bottom resistor to GND
+constexpr float SERVO_VSENSE_R1_OHMS = 47000.0f; // top resistor to V+
+constexpr float SERVO_VSENSE_R2_OHMS = 22000.0f; // bottom resistor to GND
 constexpr float SERVO_VSENSE_ADC_REF_V = 5.0f;      // AVR ADC reference voltage.
-constexpr float SERVO_VSENSE_CAL_FACTOR = 1.11f; // Multimeter voltage / displayed voltage.
+constexpr float SERVO_VSENSE_CAL_FACTOR = 0.958f; // Multimeter voltage / displayed voltage.
 constexpr float SERVO_VSENSE_HV_THRESHOLD_V = 5.0f; // Above this, UI reports HV mode.
 constexpr float SERVO_VSENSE_HV_HYSTERESIS_V = 0.4f; // Prevent mode flicker near threshold.
 constexpr uint8_t BTN_UP_PIN = 2;
@@ -60,6 +60,11 @@ constexpr uint32_t SERIAL_DEBUG_BAUD = 115200;
 constexpr uint16_t UI_REFRESH_MS = 80;       // OLED redraw period.
 constexpr uint16_t BUTTON_DEBOUNCE_MS = 35;  // Debounce filter time.
 constexpr uint16_t BUTTON_LONG_PRESS_MS = 700;
+// UP/DOWN auto-repeat while held (menu navigation and value editing only).
+constexpr uint16_t BUTTON_REPEAT_DELAY_MS = 400;    // Hold time before the first repeat.
+constexpr uint16_t BUTTON_REPEAT_INTERVAL_MS = 100; // Period between repeats.
+constexpr uint8_t BUTTON_REPEAT_FAST_AFTER = 10;    // Repeats before switching to fast step.
+constexpr uint8_t BUTTON_REPEAT_FAST_MULTIPLIER = 10; // Step multiplier for pulse and burn cycles.
 constexpr uint8_t GAUGE_DEADBAND_PERCENT = 1; // Ignore tiny +/- display jitter (% of span).
 constexpr uint8_t GAUGE_MAX_STEP_PERCENT = 4; // Max display step per redraw (% of span).
 // true: pressed = LOW (button to GND), false: pressed = HIGH
@@ -96,7 +101,6 @@ constexpr uint16_t PULSE_DEFAULT_MAX = 2000;
 constexpr uint16_t PULSE_STEP_US = 10;
 constexpr uint16_t MIN_PULSE_SPAN_US = 100;
 // Sweep mode behavior
-constexpr uint16_t SWEEP_STEP_US = 5; // Delta applied every sweep step.
 constexpr uint16_t SWEEP_CYCLE_MIN_MS = 500;
 constexpr uint16_t SWEEP_CYCLE_MAX_MS = 10000;
 constexpr uint16_t SWEEP_CYCLE_DEFAULT_MS = 3000;

@@ -266,7 +266,8 @@ void AppController::resetSweepState()
   sweepCycleCounter_ = 0;
   sweepReachedMax_ = false;
   sweepBurnDone_ = false;
-  lastSweepStepMs_ = millis();
+  sweepTravelAccum_ = 0;
+  lastSweepUpdateMs_ = millis();
 }
 
 void AppController::cycleControlMode(const int8_t direction)
@@ -323,9 +324,12 @@ void AppController::exitSettingsMenu(const bool save)
   uiMode_ = UI_STATUS;
 }
 
-void AppController::adjustCurrentSetting(const int16_t delta)
+void AppController::adjustCurrentSetting(const int8_t direction, const bool fast)
 {
-  // Apply bounded edits per selected menu item.
+  // Apply bounded edits per selected menu item. Fast step is used for long holds.
+  const uint8_t multiplier = fast ? Config::BUTTON_REPEAT_FAST_MULTIPLIER : 1;
+  const long delta = static_cast<long>(direction) * Config::PULSE_STEP_US * multiplier;
+
   if (selectedMenuItem_ == MENU_MIN_PULSE)
   {
     const uint16_t maxAllowed = editSettings_.maxPulseUs - Config::MIN_PULSE_SPAN_US;
@@ -366,10 +370,8 @@ void AppController::adjustCurrentSetting(const int16_t delta)
 
   if (selectedMenuItem_ == MENU_SWEEP_CYCLE)
   {
-    const long stepMs = (delta > 0)
-                            ? static_cast<long>(Config::SWEEP_CYCLE_STEP_MS)
-                            : -static_cast<long>(Config::SWEEP_CYCLE_STEP_MS);
-    long candidate = static_cast<long>(editSettings_.sweepCycleMs) + stepMs;
+    long candidate = static_cast<long>(editSettings_.sweepCycleMs) +
+                     static_cast<long>(direction) * Config::SWEEP_CYCLE_STEP_MS;
 
     if (candidate < Config::SWEEP_CYCLE_MIN_MS)
     {
@@ -387,10 +389,8 @@ void AppController::adjustCurrentSetting(const int16_t delta)
 
   if (selectedMenuItem_ == MENU_BURN_CYCLES)
   {
-    const long stepCycles = (delta > 0)
-                                ? static_cast<long>(Config::BURN_CYCLES_STEP)
-                                : -static_cast<long>(Config::BURN_CYCLES_STEP);
-    long candidate = static_cast<long>(editSettings_.burnCycles) + stepCycles;
+    long candidate = static_cast<long>(editSettings_.burnCycles) +
+                     static_cast<long>(direction) * Config::BURN_CYCLES_STEP * multiplier;
 
     if (candidate < Config::BURN_CYCLES_MIN)
     {
@@ -404,18 +404,6 @@ void AppController::adjustCurrentSetting(const int16_t delta)
 
     editSettings_.burnCycles = static_cast<uint16_t>(candidate);
   }
-}
-
-uint16_t AppController::computeSweepStepIntervalMs(const Settings &settings) const
-{
-  // Compute step period from target full-cycle duration.
-  const uint32_t spanUs = static_cast<uint32_t>(settings.maxPulseUs - settings.minPulseUs);
-  const uint32_t fullCycleUs = spanUs * 2U;
-  const uint32_t stepsPerCycle = (fullCycleUs / Config::SWEEP_STEP_US) > 0U ? (fullCycleUs / Config::SWEEP_STEP_US) : 1U;
-  const uint32_t cycleMs = static_cast<uint32_t>(settings.sweepCycleMs);
-  const uint32_t intervalMs = cycleMs / stepsPerCycle;
-
-  return static_cast<uint16_t>(intervalMs > 0U ? intervalMs : 1U);
 }
 
 void AppController::updateServoOutput(const unsigned long nowMs)
@@ -454,24 +442,50 @@ void AppController::updateServoOutput(const unsigned long nowMs)
       sweepReachedMax_ = true;
     }
 
-    const uint16_t sweepStepIntervalMs = computeSweepStepIntervalMs(savedSettings_);
-    if ((nowMs - lastSweepStepMs_) >= sweepStepIntervalMs)
+    // Time-based sweep: travel distance follows real elapsed time, so slow loop
+    // iterations (e.g. OLED redraw) do not stretch the configured cycle time.
+    // One full cycle covers 2 * span us in sweepCycleMs; the remainder of the
+    // division is carried over to avoid long-term drift.
+    const uint16_t cycleMs = savedSettings_.sweepCycleMs;
+    unsigned long elapsedMs = nowMs - lastSweepUpdateMs_;
+    lastSweepUpdateMs_ = nowMs;
+    if (elapsedMs > cycleMs)
     {
-      lastSweepStepMs_ = nowMs;
+      elapsedMs = cycleMs; // Bound catch-up after long stalls.
+    }
 
-      // Move one discrete step, then clamp/flip direction at limits.
-      const int32_t stepUs = (sweepDirection_ > 0) ? static_cast<int32_t>(Config::SWEEP_STEP_US)
-                                                   : -static_cast<int32_t>(Config::SWEEP_STEP_US);
-      const int32_t nextPulse = static_cast<int32_t>(sweepPulseUs_) + stepUs;
+    // 16x16 -> 32 bit multiply; elapsed <= 10000 ms, 2 * span <= 4000 us.
+    const uint16_t fullTravelUs = static_cast<uint16_t>((savedSettings_.maxPulseUs - savedSettings_.minPulseUs) * 2U);
+    sweepTravelAccum_ += static_cast<uint32_t>(static_cast<uint16_t>(elapsedMs)) * fullTravelUs;
+    // Bounded by elapsedMs <= cycleMs, so travel is at most 2 * span (fits 16 bits).
+    uint16_t travelUs = static_cast<uint16_t>(sweepTravelAccum_ / cycleMs);
+    sweepTravelAccum_ %= cycleMs;
 
-      if (nextPulse >= static_cast<int32_t>(savedSettings_.maxPulseUs))
+    // Advance by travelUs, bouncing between limits.
+    while (travelUs > 0 && !sweepBurnDone_)
+    {
+      if (sweepDirection_ > 0)
       {
+        const uint16_t roomUs = savedSettings_.maxPulseUs - sweepPulseUs_;
+        if (travelUs < roomUs)
+        {
+          sweepPulseUs_ += travelUs;
+          break;
+        }
+        travelUs -= roomUs;
         sweepPulseUs_ = savedSettings_.maxPulseUs;
         sweepDirection_ = -1;
         sweepReachedMax_ = true;
       }
-      else if (nextPulse <= static_cast<int32_t>(savedSettings_.minPulseUs))
+      else
       {
+        const uint16_t roomUs = sweepPulseUs_ - savedSettings_.minPulseUs;
+        if (travelUs < roomUs)
+        {
+          sweepPulseUs_ -= travelUs;
+          break;
+        }
+        travelUs -= roomUs;
         sweepPulseUs_ = savedSettings_.minPulseUs;
         sweepDirection_ = 1;
         if (sweepReachedMax_ && sweepCycleCounter_ < UINT32_MAX)
@@ -484,10 +498,6 @@ void AppController::updateServoOutput(const unsigned long nowMs)
           }
         }
         sweepReachedMax_ = false;
-      }
-      else
-      {
-        sweepPulseUs_ = static_cast<uint16_t>(nextPulse);
       }
     }
 
@@ -541,8 +551,15 @@ void AppController::updatePowerModeLeds() const
   }
 }
 
-void AppController::handleUiInput(const bool upPressed, const bool downPressed, const bool selectShortPress, const bool selectLongPress)
+void AppController::handleUiInput(const ButtonEvent upEvent, const ButtonEvent downEvent, const bool selectShortPress, const bool selectLongPress)
 {
+  // Press edges only (no auto-repeat) for actions that must not repeat while held.
+  const bool upEdge = upEvent == BUTTON_PRESS;
+  const bool downEdge = downEvent == BUTTON_PRESS;
+  // Press edge or auto-repeat, for menu navigation and value editing.
+  const bool upPressed = upEvent != BUTTON_NONE;
+  const bool downPressed = downEvent != BUTTON_NONE;
+
   // Input behavior depends on current UI mode.
   switch (uiMode_)
   {
@@ -551,11 +568,11 @@ void AppController::handleUiInput(const bool upPressed, const bool downPressed, 
     {
       enterSettingsMenu();
     }
-    else if (upPressed)
+    else if (upEdge)
     {
       cycleControlMode(1);
     }
-    else if (downPressed)
+    else if (downEdge)
     {
       cycleControlMode(-1);
     }
@@ -603,7 +620,7 @@ void AppController::handleUiInput(const bool upPressed, const bool downPressed, 
   case UI_MENU_EDIT:
     if (selectedMenuItem_ == MENU_REVERSE)
     {
-      if (upPressed || downPressed || selectShortPress)
+      if (upEdge || downEdge || selectShortPress)
       {
         editSettings_.reverse = editSettings_.reverse ? 0 : 1;
         uiMode_ = UI_MENU_NAVIGATION;
@@ -613,12 +630,12 @@ void AppController::handleUiInput(const bool upPressed, const bool downPressed, 
     {
       if (upPressed)
       {
-        adjustCurrentSetting(Config::PULSE_STEP_US);
+        adjustCurrentSetting(1, buttonUp_.repeatCount >= Config::BUTTON_REPEAT_FAST_AFTER);
       }
 
       if (downPressed)
       {
-        adjustCurrentSetting(-Config::PULSE_STEP_US);
+        adjustCurrentSetting(-1, buttonDown_.repeatCount >= Config::BUTTON_REPEAT_FAST_AFTER);
       }
 
       if (selectShortPress)
@@ -729,6 +746,9 @@ void AppController::update()
   // Single main-loop tick for sensing, control, and rendering.
   const unsigned long nowMs = millis();
 
+  // Rail voltage is always measured for the OLED header, even with a mode switch.
+  servoRailVoltageV_ = readServoRailVoltageV();
+
   if (Config::MODE_SWITCH_PIN != 255)
   {
     // Optional discrete STD/HV switch input.
@@ -739,7 +759,6 @@ void AppController::update()
   else
   {
     // Automatic mode detection from measured servo rail voltage.
-    servoRailVoltageV_ = readServoRailVoltageV();
     if (hvMode_)
     {
       hvMode_ = servoRailVoltageV_ >=
@@ -751,8 +770,8 @@ void AppController::update()
     }
   }
 
-  const bool upPressed = ButtonInput::updatePressed(buttonUp_, nowMs);
-  const bool downPressed = ButtonInput::updatePressed(buttonDown_, nowMs);
+  const ButtonEvent upEvent = ButtonInput::updatePressed(buttonUp_, nowMs);
+  const ButtonEvent downEvent = ButtonInput::updatePressed(buttonDown_, nowMs);
 
   bool selectShortPress = false;
   bool selectLongPress = false;
@@ -762,9 +781,10 @@ void AppController::update()
   inaMonitor_.update(nowMs);
   updateAlertLed();
   updatePowerModeLeds();
-  handleUiInput(upPressed, downPressed, selectShortPress, selectLongPress);
+  handleUiInput(upEvent, downEvent, selectShortPress, selectLongPress);
 
-  if ((nowMs - lastUiDrawMs_) >= Config::UI_REFRESH_MS || upPressed || downPressed || selectShortPress || selectLongPress)
+  if ((nowMs - lastUiDrawMs_) >= Config::UI_REFRESH_MS || upEvent != BUTTON_NONE || downEvent != BUTTON_NONE ||
+      selectShortPress || selectLongPress)
   {
     drawUi();
     lastUiDrawMs_ = nowMs;

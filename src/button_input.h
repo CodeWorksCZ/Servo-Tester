@@ -9,8 +9,9 @@ namespace ButtonInput
 {
 // Initialize button pin mode and reset debounce state.
 void init(ButtonState &button, uint8_t pin);
-// Return true once when a stable press edge is detected.
-bool updatePressed(ButtonState &button, unsigned long nowMs);
+// Return BUTTON_PRESS once on a stable press edge, then BUTTON_REPEAT
+// periodically while the button stays held, otherwise BUTTON_NONE.
+ButtonEvent updatePressed(ButtonState &button, unsigned long nowMs);
 // Generate short/long press events for a single button.
 void updateSelectEvents(ButtonState &button, unsigned long nowMs, bool &shortPress, bool &longPress);
 } // namespace ButtonInput

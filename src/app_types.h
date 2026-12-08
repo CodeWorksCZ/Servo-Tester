@@ -23,6 +23,16 @@ struct ButtonState
   unsigned long lastDebounceMs; // Last timestamp when raw state changed.
   unsigned long pressedSinceMs; // Timestamp when button became pressed.
   bool longPressSent;           // Prevents repeated long-press events.
+  unsigned long nextRepeatMs;   // Next auto-repeat event time while held (UP/DOWN).
+  uint8_t repeatCount;          // Auto-repeat events emitted during current hold.
+};
+
+// Event returned by ButtonInput::updatePressed().
+enum ButtonEvent : uint8_t
+{
+  BUTTON_NONE = 0,
+  BUTTON_PRESS = 1,  // Stable press edge.
+  BUTTON_REPEAT = 2  // Auto-repeat while the button is held.
 };
 
 // Top-level UI state.

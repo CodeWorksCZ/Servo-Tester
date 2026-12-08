@@ -64,6 +64,8 @@ In status mode:
 In settings:
 
 - `UP` / `DOWN`: move in the menu or change the current value
+- hold `UP` / `DOWN`: repeat automatically; after a longer hold, `Min pulse`,
+  `Max pulse` and `Burn cycles` change in 10x larger steps
 - `SELECT`: confirm / enter edit mode / leave edit mode
 
 ## 6. Control Modes

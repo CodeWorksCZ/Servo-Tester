@@ -33,6 +33,7 @@ User manual: `MANUAL.md`
 - `SELECT` long press: enter settings menu
 - `UP` / `DOWN` in status mode: change control mode (`POT`, `CENTER`, `SWEEP`)
 - `UP` / `DOWN` in menu: navigate items or change value
+- Hold `UP` / `DOWN` in menu: auto-repeat; after a longer hold pulse and burn-cycle values change in 10x steps
 - `SELECT` in menu: confirm
 
 ## Settings Menu
@@ -79,7 +80,7 @@ You can adjust:
 
 - UI language (`SERVO_TESTER_LANGUAGE`)
 - pin assignments
-- button debounce and long-press timing
+- button debounce, long-press and auto-repeat timing
 - servo pulse limits and step size
 - sweep timing and limits
 - burn-in cycle count limits
