@@ -40,6 +40,11 @@ constexpr uint16_t SERVO_VSENSE_CAL_MIN_PERMILLE = 500;
 constexpr uint16_t SERVO_VSENSE_CAL_MAX_PERMILLE = 1500;
 constexpr float SERVO_VSENSE_HV_THRESHOLD_V = 5.0f; // Above this, UI reports HV mode.
 constexpr float SERVO_VSENSE_HV_HYSTERESIS_V = 0.4f; // Prevent mode flicker near threshold.
+// Rail voltage filtering: N ADC reads averaged every SAMPLE_MS, then IIR smoothing.
+// One ADC step is ~15 mV with the 47k/22k divider, so filtering is needed for 0.01 V display.
+constexpr uint8_t SERVO_VSENSE_OVERSAMPLE = 8;
+constexpr uint16_t SERVO_VSENSE_SAMPLE_MS = 20;
+constexpr float SERVO_VSENSE_FILTER = 0.125f; // IIR weight per sample (time constant ~160 ms).
 constexpr uint8_t BTN_UP_PIN = 2;
 constexpr uint8_t BTN_DOWN_PIN = 3;
 constexpr uint8_t BTN_SELECT_PIN = 5;

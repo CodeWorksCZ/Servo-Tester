@@ -33,6 +33,7 @@ private:
   uint16_t readPotFiltered();
   float readServoRailVoltageV() const;
   float calibratedRailVoltageV(const Settings &settings) const;
+  float menuRailVoltageV();
   void updateAlertLed() const;
   void updatePowerModeLeds() const;
   void handleUiInput(ButtonEvent upEvent, ButtonEvent downEvent, bool selectShortPress, bool selectLongPress);
@@ -77,7 +78,12 @@ private:
   bool displayReady_ = false;
   bool hvMode_ = false;
   float servoRailVoltageV_ = 0.0f; // Calibrated with saved settings.
-  float railRawVoltageV_ = 0.0f;   // Uncalibrated divider reading.
+  float railRawVoltageV_ = 0.0f;   // Uncalibrated, filtered divider reading.
+  unsigned long lastRailSampleMs_ = 0;
+  bool railFilterReady_ = false;
+  // Settings menu voltage readout with display hysteresis (in 0.01 V units).
+  uint16_t railMenuCentiV_ = 0;
+  bool railMenuRefresh_ = true;
   uint16_t displayPulseUs_ = 0;
   bool displayPulseInitialized_ = false;
 };

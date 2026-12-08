@@ -193,7 +193,7 @@ void AppController::drawUi()
       selectedMenuItem_,
       uiMode_ == UI_MENU_EDIT,
       editSettings_,
-      calibratedRailVoltageV(editSettings_));
+      menuRailVoltageV());
 }
 
 void AppController::cycleStatusScreen()
@@ -252,6 +252,7 @@ void AppController::enterSettingsMenu()
 {
   // Work on a copy, commit only when user selects Save.
   editSettings_ = savedSettings_;
+  railMenuRefresh_ = true;
   selectedMenuItem_ = MENU_MIN_PULSE;
   uiMode_ = UI_MENU_NAVIGATION;
 }
@@ -359,6 +360,7 @@ void AppController::adjustCurrentSetting(const int8_t direction, const bool fast
       candidate = Config::SERVO_VSENSE_CAL_MAX_PERMILLE;
     }
     editSettings_.voltCalPermille = static_cast<uint16_t>(candidate);
+    railMenuRefresh_ = true; // Show the effect of each step immediately.
     return;
   }
 
@@ -602,6 +604,21 @@ uint16_t AppController::readPotFiltered()
   return potApplied_;
 }
 
+float AppController::menuRailVoltageV()
+{
+  // Display hysteresis for the Volt cal item: change the shown value only when
+  // the reading moves a full 0.01 V away, so the last digit does not flicker.
+  // A calibration edit forces an immediate refresh.
+  const float centiV = calibratedRailVoltageV(editSettings_) * 100.0f;
+  const float diff = centiV - static_cast<float>(railMenuCentiV_);
+  if (railMenuRefresh_ || diff >= 1.0f || diff <= -1.0f)
+  {
+    railMenuCentiV_ = (centiV > 0.0f) ? static_cast<uint16_t>(centiV + 0.5f) : 0;
+    railMenuRefresh_ = false;
+  }
+  return static_cast<float>(railMenuCentiV_) * 0.01f;
+}
+
 float AppController::calibratedRailVoltageV(const Settings &settings) const
 {
   return railRawVoltageV_ * static_cast<float>(settings.voltCalPermille) * 0.001f;
@@ -609,9 +626,15 @@ float AppController::calibratedRailVoltageV(const Settings &settings) const
 
 float AppController::readServoRailVoltageV() const
 {
-  // ADC divider reconstruction to servo rail voltage (uncalibrated).
-  const int raw = analogRead(Config::SERVO_VSENSE_PIN);
-  const float adcV = (static_cast<float>(raw) * Config::SERVO_VSENSE_ADC_REF_V) / 1023.0f;
+  // ADC divider reconstruction to servo rail voltage (uncalibrated),
+  // averaged over several reads to reduce ADC noise.
+  uint16_t sum = 0;
+  for (uint8_t i = 0; i < Config::SERVO_VSENSE_OVERSAMPLE; ++i)
+  {
+    sum += static_cast<uint16_t>(analogRead(Config::SERVO_VSENSE_PIN));
+  }
+  const float adcV = (static_cast<float>(sum) * Config::SERVO_VSENSE_ADC_REF_V) /
+                     (1023.0f * Config::SERVO_VSENSE_OVERSAMPLE);
   const float ratio = (Config::SERVO_VSENSE_R1_OHMS + Config::SERVO_VSENSE_R2_OHMS) / Config::SERVO_VSENSE_R2_OHMS;
   return adcV * ratio;
 }
@@ -864,7 +887,21 @@ void AppController::update()
   const unsigned long nowMs = millis();
 
   // Rail voltage is always measured for the OLED header, even with a mode switch.
-  railRawVoltageV_ = readServoRailVoltageV();
+  if (!railFilterReady_ || (nowMs - lastRailSampleMs_) >= Config::SERVO_VSENSE_SAMPLE_MS)
+  {
+    lastRailSampleMs_ = nowMs;
+    const float sampleV = readServoRailVoltageV();
+    if (!railFilterReady_)
+    {
+      // First sample initializes the filter, so STD/HV is correct right after boot.
+      railRawVoltageV_ = sampleV;
+      railFilterReady_ = true;
+    }
+    else
+    {
+      railRawVoltageV_ += (sampleV - railRawVoltageV_) * Config::SERVO_VSENSE_FILTER;
+    }
+  }
   servoRailVoltageV_ = calibratedRailVoltageV(savedSettings_);
 
   if (Config::MODE_SWITCH_PIN != 255)
