@@ -24,6 +24,8 @@ constexpr uint8_t CHANNEL_COUNT = 3;
 bool begin();
 // Minimal boot splash while peripherals are initializing.
 void drawBootScreen();
+// Full-screen STD/HV notice shown briefly after the rail mode changes.
+void drawRailModeNotice(bool hvMode, float servoRailVoltageV);
 // Main status page: large pulse value, position bar, range and SWP counter.
 void drawStatusScreen(
     uint16_t currentPulseUs,

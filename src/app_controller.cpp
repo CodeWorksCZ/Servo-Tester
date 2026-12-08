@@ -142,6 +142,17 @@ void AppController::drawUi()
     return;
   }
 
+  if (railNoticeActive_)
+  {
+    // Full-screen STD/HV notice after a rail mode change (wrap-safe timeout).
+    if (static_cast<long>(millis() - railNoticeUntilMs_) < 0)
+    {
+      DisplayUi::drawRailModeNotice(hvMode_, servoRailVoltageV_);
+      return;
+    }
+    railNoticeActive_ = false;
+  }
+
   if (uiMode_ == UI_STATUS)
   {
     const uint8_t positionPercent = pulseToPercent(displayPulseUs_, savedSettings_);
@@ -904,6 +915,7 @@ void AppController::update()
   }
   servoRailVoltageV_ = calibratedRailVoltageV(savedSettings_);
 
+  const bool previousHvMode = hvMode_;
   if (Config::MODE_SWITCH_PIN != 255)
   {
     // Optional discrete STD/HV switch input.
@@ -923,6 +935,13 @@ void AppController::update()
     {
       hvMode_ = servoRailVoltageV_ >= Config::SERVO_VSENSE_HV_THRESHOLD_V;
     }
+  }
+  if (hvMode_ != previousHvMode && Config::RAIL_MODE_NOTICE_MS > 0)
+  {
+    // Rail mode changed: show the full-screen notice for a while.
+    railNoticeUntilMs_ = nowMs + Config::RAIL_MODE_NOTICE_MS;
+    railNoticeActive_ = true;
+    lastUiDrawMs_ = nowMs - Config::UI_REFRESH_MS; // Redraw right away.
   }
 
   const ButtonEvent upEvent = ButtonInput::updatePressed(buttonUp_, nowMs);

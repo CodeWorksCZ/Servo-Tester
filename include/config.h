@@ -38,8 +38,9 @@ constexpr float SERVO_VSENSE_ADC_REF_V = 5.0f;      // AVR ADC reference voltage
 constexpr uint16_t SERVO_VSENSE_CAL_DEFAULT_PERMILLE = 958;
 constexpr uint16_t SERVO_VSENSE_CAL_MIN_PERMILLE = 500;
 constexpr uint16_t SERVO_VSENSE_CAL_MAX_PERMILLE = 1500;
-constexpr float SERVO_VSENSE_HV_THRESHOLD_V = 5.0f; // Above this, UI reports HV mode.
-constexpr float SERVO_VSENSE_HV_HYSTERESIS_V = 0.4f; // Prevent mode flicker near threshold.
+// Must lie between the STD rail (typ. 4.8-6.0 V) and the HV rail (typ. 7.4-8.4 V).
+constexpr float SERVO_VSENSE_HV_THRESHOLD_V = 6.6f; // At or above this, UI reports HV mode.
+constexpr float SERVO_VSENSE_HV_HYSTERESIS_V = 0.4f; // Back to STD below threshold - hysteresis (6.2 V).
 // Rail voltage filtering: N ADC reads averaged every SAMPLE_MS, then IIR smoothing.
 // One ADC step is ~15 mV with the 47k/22k divider, so filtering is needed for 0.01 V display.
 constexpr uint8_t SERVO_VSENSE_OVERSAMPLE = 8;
@@ -70,6 +71,7 @@ constexpr uint32_t SERIAL_DEBUG_BAUD = 115200;
 
 // UI refresh rate and button debounce
 constexpr uint16_t UI_REFRESH_MS = 80;       // OLED redraw period.
+constexpr uint16_t RAIL_MODE_NOTICE_MS = 1500; // Full-screen STD/HV notice after a mode change (0 = off).
 constexpr uint16_t BUTTON_DEBOUNCE_MS = 35;  // Debounce filter time.
 constexpr uint16_t BUTTON_LONG_PRESS_MS = 700;
 // UP/DOWN auto-repeat while held (menu navigation and value editing only).

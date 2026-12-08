@@ -201,6 +201,15 @@ void printMenuItem(uint8_t item, const Settings &settings, float railVoltageV)
   }
 }
 
+// Format rail voltage as "8.2V" into buf (at least 8 chars); returns text length.
+uint8_t formatRailVolts(char *buf, float volts)
+{
+  uint8_t len = formatFixed(buf, roundClamp(volts * 10.0f, 999), 1);
+  buf[len++] = 'V';
+  buf[len] = '\0';
+  return len;
+}
+
 void drawHeader(const __FlashStringHelper *title, bool hvMode, float servoRailVoltageV, const char *modeLabel)
 {
   // Single-line header shared by all runtime screens:
@@ -214,13 +223,23 @@ void drawHeader(const __FlashStringHelper *title, bool hvMode, float servoRailVo
   display.setCursor(48, 0);
   display.print(modeLabel != nullptr ? modeLabel : "---");
 
-  display.setCursor(72, 0);
-  display.print(hvMode ? TXT_POWER_HV : TXT_POWER_STD);
+  if (hvMode)
+  {
+    // HV is shown as an inverted badge so it cannot be overlooked.
+    display.fillRect(70, 0, 2 * CHAR_W + 3, CHAR_H + 1, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+    display.setCursor(72, 1);
+    display.print(TXT_POWER_HV);
+    display.setTextColor(SSD1306_WHITE);
+  }
+  else
+  {
+    display.setCursor(72, 0);
+    display.print(TXT_POWER_STD);
+  }
 
   char buf[8];
-  const uint8_t len = formatFixed(buf, roundClamp(servoRailVoltageV * 10.0f, 999), 1);
-  buf[len] = 'V';
-  buf[len + 1] = '\0';
+  formatRailVolts(buf, servoRailVoltageV);
   printRight(buf, Config::SCREEN_WIDTH, 0);
 
   display.drawFastHLine(0, HEADER_LINE_Y, Config::SCREEN_WIDTH, SSD1306_WHITE);
@@ -250,6 +269,30 @@ void drawBootScreen()
   display.setTextSize(1);
   display.setCursor(0, 24);
   display.println(TXT_BOOT);
+  display.display();
+}
+
+void drawRailModeNotice(bool hvMode, float servoRailVoltageV)
+{
+  // Large mode name (size 3, centered), HV on an inverted box; voltage below (size 2).
+  display.clearDisplay();
+  if (hvMode)
+  {
+    display.fillRect(34, 2, 60, 34, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+  }
+  display.setTextSize(3);
+  display.setCursor(hvMode ? 46 : 37, 8);
+  display.print(hvMode ? TXT_POWER_HV : TXT_POWER_STD);
+
+  char buf[8];
+  const uint8_t len = formatRailVolts(buf, servoRailVoltageV);
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(2);
+  display.setCursor((Config::SCREEN_WIDTH - static_cast<int16_t>(len) * CHAR_W * 2) / 2, 44);
+  display.print(buf);
+  display.setTextSize(1);
+
   display.display();
 }
 

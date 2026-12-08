@@ -77,6 +77,8 @@ private:
   // Display and detected power mode.
   bool displayReady_ = false;
   bool hvMode_ = false;
+  bool railNoticeActive_ = false;
+  unsigned long railNoticeUntilMs_ = 0;
   float servoRailVoltageV_ = 0.0f; // Calibrated with saved settings.
   float railRawVoltageV_ = 0.0f;   // Uncalibrated, filtered divider reading.
   unsigned long lastRailSampleMs_ = 0;

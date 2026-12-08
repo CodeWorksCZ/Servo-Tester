@@ -1,148 +1,122 @@
 # Servo Tester
 
-> **Work In Progress (WIP):** This project is under active development.  
-> Features, wiring, and behavior may change between commits.
+RC servo tester based on the Arduino Pro Mini (ATmega328P, 16 MHz). It drives a
+servo by potentiometer, at a fixed center or in an automatic sweep, and measures
+current and voltage on up to three servo channels with an INA3221.
 
-RC servo tester for Arduino Pro Mini (ATmega328P, 16 MHz) with OLED UI, settings in EEPROM, and 3-channel current monitoring via INA3221.
+![Servo Tester render](hardware/Images/Render.png)
 
-User manual: `MANUAL.md`
+📖 **[User manual](MANUAL.md)** – wiring, controls, screens, settings and troubleshooting.
 
-![Servo Tester Render](hardware/Images/Render.png)
+## Download
+
+Prebuilt firmware is attached to each [release](https://github.com/CodeWorksCZ/Servo-Tester/releases/latest):
+
+- `firmware.hex` – English UI
+- `firmware-cz.hex` – Czech UI
+
+Flash it with a USB-serial adapter:
+
+```bash
+avrdude -p atmega328p -c arduino -P COM5 -b 57600 -U flash:w:firmware.hex:i
+```
+
+Replace `COM5` with your port (`/dev/ttyUSB0` on Linux).
 
 ## Features
 
-- Servo control modes: `POT`, `CENTER`, `SWEEP`
-- OLED screens: `STATUS`, `GAUGE`, `CHAN` (one table with current, bus voltage, droop and peak per channel)
-- SWEEP cycle counter shown only in SWEEP mode
-- Settings menu with EEPROM persistence
-- INA3221 current measurement on 3 channels
-- INA3221 bus voltage and droop (`dV`) view per channel
-- INA3221 per-channel warning/critical current alerts (`WR`/`CR`), shown as inverted channel number / inverted row
-- Optional alert LED output when any channel is in `WR` or `CR`
-- Optional STD/HV mode indicator LEDs
-- LED startup self-test
-- Servo rail mode detection (`STD` / `HV`) from ADC voltage sensing on `A1`
-- Measured servo rail voltage shown in the OLED header, with configurable calibration
-- Compile-time UI language selection through `include/config.h` and `include/lang.h`
-- Minimal serial debug line for INA3221 communication check at boot
+- **Control modes:** `POT` (potentiometer), `CENTER`, `SWEEP` with adjustable cycle time and burn-in cycle count
+- **Smooth control:** filtered potentiometer input and accurate sweep timing
+- **OLED screens:**
+  - `STATUS`: large pulse value and position bar
+  - `GAUGE`: needle gauge
+  - `CHAN`: current, bus voltage, droop and peak current for all three channels
+- **Current alerts:** warning and critical thresholds, shown as inverted rows and on an alert LED
+- **STD / HV detection:** automatic detection of the servo supply, HV shown as an inverted badge, full-screen notice when the mode changes, indicator LEDs
+- **Settings on the device:**
+  - pulse range and center, with live preview on the servo
+  - reverse
+  - sweep time and burn-in cycles
+  - voltage calibration
+  - current thresholds
+- **Settings storage:** all settings are kept in EEPROM
+- **UI language:** English or Czech, selected at compile time
 
 ## Controls
 
-- `SELECT` short press: switch LCD screen (`STATUS -> GAUGE -> CHAN`)
-- `SELECT` long press: enter settings menu
-- `UP` / `DOWN` in status mode: change control mode (`POT`, `CENTER`, `SWEEP`)
-- Hold `DOWN` on the `CHAN` screen: reset peak current (`MAX`) and droop (`dV`)
-- `UP` / `DOWN` in menu: navigate items or change value
-- Hold `UP` / `DOWN` in menu: auto-repeat; after a longer hold pulse and burn-cycle values change in 10x steps
-- `SELECT` in menu: confirm
-
-## Settings Menu
-
-- `Min pulse` (us)
-- `Center` (us, neutral for `CENTER` mode and the knob midpoint)
-- `Max pulse` (us)
-- `Reverse`
-- `Sweep cycle` (0.5-10.0 s, default 3.0 s)
-- `Burn cycles` (`0` = infinite SWEEP, otherwise stop after selected cycle count)
-- `Volt cal` (live rail voltage, adjust to match a multimeter)
-- `Warn` / `Crit` (current alert thresholds for all channels)
-- `Save & exit`
-- `Cancel`
-
-While `Min pulse`, `Center` or `Max pulse` is being edited, the servo moves to the edited value (live preview).
-Hold `SELECT` anywhere in the menu to save and exit.
-
-## Pin Mapping (Default)
-
-| Arduino Pin | Config Name | Function |
+| Button | Status screens | Settings menu |
 | --- | --- | --- |
-| `D2` | `BTN_UP_PIN` | UP button |
-| `D3` | `BTN_DOWN_PIN` | DOWN button |
-| `D4` | `ALERT_LED_PIN` | Optional INA3221 warning/critical alert LED |
-| `D5` | `BTN_SELECT_PIN` | SELECT button |
-| `D6` | `SERVO_PIN` | Servo signal output |
-| `D7` | `STD_MODE_LED_PIN` | STD servo rail indicator LED |
-| `D8` | `HV_MODE_LED_PIN` | HV servo rail indicator LED |
-| `D9` | `OLED_CLK` | OLED clock (`CLK` / `D0`) |
-| `D10` | `OLED_MOSI` | OLED data (`MOSI` / `DIN` / `D1`) |
-| `D11` | `OLED_RESET` | OLED reset |
-| `D12` | `OLED_DC` | OLED data/command |
-| `D13` | `OLED_CS` | OLED chip select |
-| `A0` | `POT_PIN` | Servo control potentiometer |
-| `A1` | `SERVO_VSENSE_PIN` | Servo rail voltage sensing through divider |
-| `A4` | I2C `SDA` | INA3221 data |
-| `A5` | I2C `SCL` | INA3221 clock |
+| `SELECT` short | Next screen | Edit item / confirm |
+| `SELECT` hold | Open settings | Save and exit |
+| `UP` / `DOWN` | Change control mode | Move cursor / change value (hold to repeat) |
+| `DOWN` hold on `CHAN` | Reset peak current and droop | – |
 
-Full mapping is in `pins.txt`.
+See the [manual](MANUAL.md#6-controls) for details.
 
-## Configuration
+## Hardware
 
-Main configuration is in `include/config.h`.
+| Part | Notes |
+| --- | --- |
+| Arduino Pro Mini | ATmega328P, 16 MHz, 5 V |
+| SSD1306 OLED 128×64 | Software SPI on `D9`–`D13` |
+| INA3221 | 3 channels, 0.1 Ω shunts, I2C on `A4` / `A5` |
+| Buttons | `UP` `D2`, `DOWN` `D3`, `SELECT` `D5` (to GND) |
+| Potentiometer | `A0` |
+| Servo signal | `D6` |
+| Rail voltage divider | `A1` |
+| LEDs | Alert `D4`, STD `D7`, HV `D8` |
 
-To calibrate the servo rail voltage, open `Volt cal` in the settings menu and adjust
-the displayed voltage with `UP` / `DOWN` until it matches a multimeter.
+The full pin list is in [`pins.txt`](pins.txt). The hardware files are in [`hardware/`](hardware/):
 
-You can adjust:
+- KiCad project
+- schematic PDF
+- BOM
+- 3D model
+- enclosure
 
-- UI language (`SERVO_TESTER_LANGUAGE`)
-- pin assignments
-- button debounce, long-press and auto-repeat timing
-- potentiometer filtering (`POT_OVERSAMPLE`, `POT_FILTER_SHIFT`, `POT_HYSTERESIS`)
-- servo pulse limits and step size
-- sweep timing and limits
-- burn-in cycle count limits
-- INA3221 shunt values and calibration factors
-- ADC divider, voltage calibration, and HV threshold
-- LED polarity and optional LED outputs
+## Building from Source
 
-### UI Language
+The firmware is a [PlatformIO](https://platformio.org/) project (environment `pro16MHzatmega328`).
 
-The UI language is selected at compile time to keep flash usage low:
-
-```cpp
-#define SERVO_TESTER_LANGUAGE SERVO_TESTER_LANG_EN
+```bash
+pio run -e pro16MHzatmega328              # build
+pio run -e pro16MHzatmega328 -t upload    # build and upload
 ```
 
-Available options:
+All compile-time options are in [`include/config.h`](include/config.h). Among others:
 
-- `SERVO_TESTER_LANG_EN`
-- `SERVO_TESTER_LANG_CZ`
+- pins
+- pulse limits
+- timing
+- filters
+- STD/HV threshold
+- defaults for calibration and thresholds
+- UI language (`SERVO_TESTER_LANGUAGE`)
 
-Text resources are stored in `include/lang.h`. Only the selected language is compiled into the firmware.
+See the [configuration reference](MANUAL.md#14-configuration-reference).
 
-### Serial Debug
-
-When `SERIAL_DEBUG_ENABLED` is enabled, the firmware prints one INA3221 status line after boot at `115200 baud`:
-
-- `INA3221 OK`
-- `INA3221 NOT FOUND`
-
-This is intended only as a simple wiring/communication check.
-
-## Build
-
-PlatformIO environment:
-
-- file: `platformio.ini`
-- env: `pro16MHzatmega328`
-
-Libraries used:
+Libraries:
 
 - Adafruit SSD1306
-- Adafruit GFX Library
-- Adafruit INA3221 Library
+- Adafruit GFX
+- Adafruit INA3221
 - Servo
 
 ## Project Layout
 
-- `src/main.cpp`: entry point (`setup` / `loop`)
-- `src/app_controller.*`: app state machine and high-level control flow
-- `src/display_ui.*`: OLED rendering
-- `src/ina_monitor.*`: INA3221 handling and peak tracking
-- `src/button_input.*`: button debounce and short/long press events
-- `src/settings_store.*`: EEPROM load/save/validation
-- `src/app_types.h`: shared app structs/enums
-- `hardware/Kicad/Servo Tester/`: KiCad project files for PCB/schematic
-- `hardware/Schematics/`: exported schematic PDFs
-- `hardware/Datasheets/`: component datasheets
-- `hardware/enclosure/`: 3D printed enclosure files and notes
+| Path | Contents |
+| --- | --- |
+| `src/main.cpp` | Entry point (`setup` / `loop`) |
+| `src/app_controller.*` | Application state machine, servo output, menu logic |
+| `src/display_ui.*` | OLED screens |
+| `src/ina_monitor.*` | INA3221 readings, peaks and alerts |
+| `src/button_input.*` | Debounce, long press and auto-repeat |
+| `src/settings_store.*` | EEPROM load / save / validation |
+| `src/app_types.h` | Shared structs and enums |
+| `include/config.h` | Compile-time configuration |
+| `include/lang.h` | UI texts (English / Czech) |
+| `hardware/` | KiCad, schematics, BOM, datasheets, 3D model, enclosure |
+
+## License
+
+[MIT](LICENSE)

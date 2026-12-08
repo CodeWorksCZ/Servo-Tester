@@ -180,6 +180,10 @@ STATUS  POT STD   5.0V
 | `STD` | Detected rail mode (`STD` or `HV`) |
 | `5.0V` | Measured servo rail voltage |
 
+`HV` is shown inverted (white box), so it stands out from `STD`. Whenever the
+rail mode changes, a full-screen notice with the new mode and the rail voltage
+is shown for 1.5 s (`RAIL_MODE_NOTICE_MS` in `include/config.h`, `0` turns it off).
+
 ### 8.1 STATUS
 
 ```text
@@ -306,8 +310,14 @@ in `include/config.h`.
 The servo rail voltage is measured on `A1` through a resistor divider and shown
 in the header.
 
-- Rail above **5.0 V** → `HV`
-- Rail below **4.6 V** → `STD` (0.4 V hysteresis prevents flicker)
+- Rail at or above **6.6 V** → `HV`
+- Rail below **6.2 V** → `STD` (0.4 V hysteresis prevents flicker)
+
+The threshold lies between a typical STD rail (4.8–6.0 V) and a typical HV rail
+(7.4–8.4 V). If your rails differ, adjust `SERVO_VSENSE_HV_THRESHOLD_V` and
+`SERVO_VSENSE_HV_HYSTERESIS_V` in `include/config.h`. After switching from HV to
+STD, a large capacitor on the rail can keep the voltage high for a while; the
+mode changes once the voltage drops below 6.2 V.
 
 Instead of automatic detection you can use a physical STD/HV switch: set
 `MODE_SWITCH_PIN` in `include/config.h`. The voltage is still displayed.
@@ -403,7 +413,7 @@ Only the selected language is compiled in, to save flash. Texts are in
 | Servo does not move | Check the common ground, the servo supply and the signal on `D6`. |
 | Servo hits its end stops | Narrow `Min pulse` / `Max pulse` in the settings. |
 | Rail voltage reading is wrong | Calibrate it with `Volt cal` in the settings; check the divider values. |
-| `STD` / `HV` flickers | The rail is near 5 V; adjust `SERVO_VSENSE_HV_THRESHOLD_V` or the hysteresis. |
+| `STD` / `HV` is wrong or flickers | The rail is near the 6.6 V threshold; adjust `SERVO_VSENSE_HV_THRESHOLD_V` or the hysteresis, and check the voltage calibration. |
 | Current stops at approx. 1640 mA | Shunt limit; use smaller shunts (for example 0.05 Ω) and update `INA3221_SHUNT_OHMS_CH*`. |
 | `MAX` / `dV` values are old | Hold `DOWN` on the `CHAN` screen to reset them. |
 | Settings are lost after a firmware update | `SETTINGS_VERSION` changed; this is intentional, set them again. |
