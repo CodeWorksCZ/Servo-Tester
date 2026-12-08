@@ -34,7 +34,10 @@ constexpr uint8_t SERVO_VSENSE_PIN = A1;
 constexpr float SERVO_VSENSE_R1_OHMS = 47000.0f; // top resistor to V+
 constexpr float SERVO_VSENSE_R2_OHMS = 22000.0f; // bottom resistor to GND
 constexpr float SERVO_VSENSE_ADC_REF_V = 5.0f;      // AVR ADC reference voltage.
-constexpr float SERVO_VSENSE_CAL_FACTOR = 0.958f; // Multimeter voltage / displayed voltage.
+// Default rail voltage calibration (x1000, multimeter / displayed); adjustable in the menu.
+constexpr uint16_t SERVO_VSENSE_CAL_DEFAULT_PERMILLE = 958;
+constexpr uint16_t SERVO_VSENSE_CAL_MIN_PERMILLE = 500;
+constexpr uint16_t SERVO_VSENSE_CAL_MAX_PERMILLE = 1500;
 constexpr float SERVO_VSENSE_HV_THRESHOLD_V = 5.0f; // Above this, UI reports HV mode.
 constexpr float SERVO_VSENSE_HV_HYSTERESIS_V = 0.4f; // Prevent mode flicker near threshold.
 constexpr uint8_t BTN_UP_PIN = 2;
@@ -88,12 +91,12 @@ constexpr float INA3221_CAL_FACTOR_CH3 = 1.0f;
 constexpr uint16_t INA3221_REFRESH_MS = 200; // Sensor polling interval.
 // Alert thresholds in milliamps (shown as WR/CR on LCD).
 // For 0.1 ohm shunts (R100), keep thresholds below ~1.64 A measurement limit.
-constexpr float INA3221_WARN_MA_CH1 = 900.0f;
-constexpr float INA3221_WARN_MA_CH2 = 900.0f;
-constexpr float INA3221_WARN_MA_CH3 = 900.0f;
-constexpr float INA3221_CRIT_MA_CH1 = 1300.0f;
-constexpr float INA3221_CRIT_MA_CH2 = 1300.0f;
-constexpr float INA3221_CRIT_MA_CH3 = 1300.0f;
+// Defaults, shared by all channels; adjustable in the menu (Warn / Crit).
+constexpr uint16_t INA3221_WARN_MA_DEFAULT = 900;
+constexpr uint16_t INA3221_CRIT_MA_DEFAULT = 1300;
+constexpr uint16_t INA3221_ALERT_MA_MIN = 10;
+constexpr uint16_t INA3221_ALERT_MA_MAX = 5000;
+constexpr uint16_t INA3221_ALERT_MA_STEP = 10; // Fast step = x BUTTON_REPEAT_FAST_MULTIPLIER.
 // Ignore alert flags for channels with effectively no bus voltage (floating/unwired).
 constexpr float INA3221_ALERT_MIN_BUS_V = 0.5f;
 
@@ -102,6 +105,7 @@ constexpr uint16_t PULSE_MIN_LIMIT = 500;
 constexpr uint16_t PULSE_MAX_LIMIT = 2500;
 constexpr uint16_t PULSE_DEFAULT_MIN = 1000;
 constexpr uint16_t PULSE_DEFAULT_MAX = 2000;
+constexpr uint16_t PULSE_DEFAULT_CENTER = 1500;
 constexpr uint16_t PULSE_STEP_US = 10;
 constexpr uint16_t MIN_PULSE_SPAN_US = 100;
 // Sweep mode behavior
@@ -112,10 +116,10 @@ constexpr uint16_t SWEEP_CYCLE_STEP_MS = 500;
 constexpr uint16_t BURN_CYCLES_MIN = 0;
 constexpr uint16_t BURN_CYCLES_MAX = 9999;
 constexpr uint16_t BURN_CYCLES_DEFAULT = 0;
-constexpr uint16_t BURN_CYCLES_STEP = 100;
+constexpr uint16_t BURN_CYCLES_STEP = 10; // Fast step = x BUTTON_REPEAT_FAST_MULTIPLIER.
 
 // EEPROM storage layout/version
-constexpr uint8_t SETTINGS_VERSION = 4;
+constexpr uint8_t SETTINGS_VERSION = 6; // v5: centerPulseUs, v6: voltage calibration and alert thresholds.
 constexpr int EEPROM_ADDR = 0; // Base EEPROM address for Settings struct.
 } // namespace Config
 

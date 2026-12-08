@@ -49,41 +49,6 @@ void gaugeNeedleEndpoint(uint8_t valuePercent, int16_t &xOut, int16_t &yOut)
   yOut = y0 + ((y1 - y0) * frac) / 16;
 }
 
-void getMenuLabel(uint8_t item, char *buffer, size_t bufferLen, uint16_t minPulseUs, uint16_t maxPulseUs, bool reverse, uint16_t sweepCycleMs, uint16_t burnCycles)
-{
-  // Build one menu line based on current item index and live values.
-  switch (item)
-  {
-  case 0:
-    snprintf_P(buffer, bufferLen, TXT_FMT_MIN_PULSE, minPulseUs);
-    break;
-  case 1:
-    snprintf_P(buffer, bufferLen, TXT_FMT_MAX_PULSE, maxPulseUs);
-    break;
-  case 2:
-    snprintf_P(buffer, bufferLen, TXT_FMT_REVERSE, reverse ? TXT_ON : TXT_OFF);
-    break;
-  case 3:
-    snprintf_P(buffer, bufferLen, TXT_FMT_SWEEP_CYCLE, sweepCycleMs / 1000U, (sweepCycleMs % 1000U) / 100U);
-    break;
-  case 4:
-    snprintf_P(buffer, bufferLen, TXT_FMT_BURN_CYCLES, burnCycles);
-    break;
-  case 5:
-    snprintf_P(buffer, bufferLen, TXT_FMT_SAVE_EXIT);
-    break;
-  case 6:
-    snprintf_P(buffer, bufferLen, TXT_FMT_CANCEL);
-    break;
-  default:
-    if (bufferLen > 0)
-    {
-      buffer[0] = '\0';
-    }
-    break;
-  }
-}
-
 // Font metrics of the built-in 5x7 Adafruit font at text size 1.
 constexpr int16_t CHAR_W = 6;
 constexpr int16_t CHAR_H = 8;
@@ -169,6 +134,71 @@ void printVoltsRight(float volts, int16_t rightX, int16_t y)
     formatFixed(buf, centiVolts, 2);
   }
   printRight(buf, rightX, y);
+}
+
+void printMenuItem(uint8_t item, const Settings &settings, float railVoltageV)
+{
+  // Print one menu line (label + live value) directly at the current cursor.
+  // Avoids snprintf_P/vfprintf to save flash.
+  switch (item)
+  {
+  case MENU_MIN_PULSE:
+    display.print(TXT_MENU_MIN_PULSE);
+    display.print(settings.minPulseUs);
+    break;
+  case MENU_CENTER_PULSE:
+    display.print(TXT_MENU_CENTER_PULSE);
+    display.print(settings.centerPulseUs);
+    break;
+  case MENU_MAX_PULSE:
+    display.print(TXT_MENU_MAX_PULSE);
+    display.print(settings.maxPulseUs);
+    break;
+  case MENU_REVERSE:
+    display.print(TXT_MENU_REVERSE);
+    display.print(settings.reverse ? TXT_ON : TXT_OFF);
+    break;
+  case MENU_SWEEP_CYCLE:
+    display.print(TXT_MENU_SWEEP_CYCLE);
+    display.print(settings.sweepCycleMs / 1000U);
+    display.print('.');
+    display.print((settings.sweepCycleMs % 1000U) / 100U);
+    display.print('s');
+    break;
+  case MENU_BURN_CYCLES:
+    display.print(TXT_MENU_BURN_CYCLES);
+    display.print(settings.burnCycles);
+    break;
+  case MENU_VOLT_CAL:
+  {
+    // Shows the live rail voltage with the edited calibration applied,
+    // so it can be tuned to match a multimeter.
+    char buf[8];
+    formatFixed(buf, roundClamp(railVoltageV * 100.0f, 9999), 2);
+    display.print(TXT_MENU_VOLT_CAL);
+    display.print(buf);
+    display.print('V');
+    break;
+  }
+  case MENU_WARN_MA:
+    display.print(TXT_MENU_WARN_MA);
+    display.print(settings.warnmA);
+    display.print(F("mA"));
+    break;
+  case MENU_CRIT_MA:
+    display.print(TXT_MENU_CRIT_MA);
+    display.print(settings.critmA);
+    display.print(F("mA"));
+    break;
+  case MENU_SAVE_EXIT:
+    display.print(TXT_MENU_SAVE_EXIT);
+    break;
+  case MENU_CANCEL:
+    display.print(TXT_MENU_CANCEL);
+    break;
+  default:
+    break;
+  }
 }
 
 void drawHeader(const __FlashStringHelper *title, bool hvMode, float servoRailVoltageV, const char *modeLabel)
@@ -404,7 +434,7 @@ void drawChannelsScreen(
   display.display();
 }
 
-void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, uint16_t minPulseUs, uint16_t maxPulseUs, bool reverse, uint16_t sweepCycleMs, uint16_t burnCycles)
+void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, const Settings &settings, float railVoltageV)
 {
   display.clearDisplay();
   display.setTextSize(1);
@@ -438,9 +468,6 @@ void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, uint16_t minPul
       break;
     }
 
-    char line[24];
-    getMenuLabel(item, line, sizeof(line), minPulseUs, maxPulseUs, reverse, sweepCycleMs, burnCycles);
-
     const int16_t y = rowStartY + (row * rowStepY);
     const bool selected = item == selectedMenuItem;
     if (selected && editMode)
@@ -451,7 +478,7 @@ void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, uint16_t minPul
     }
     display.setCursor(0, y);
     display.print(selected ? '>' : ' ');
-    display.print(line);
+    printMenuItem(item, settings, railVoltageV);
     display.setTextColor(SSD1306_WHITE);
   }
 

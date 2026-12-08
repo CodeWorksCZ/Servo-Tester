@@ -84,17 +84,25 @@ void InaMonitor::update(const unsigned long nowMs)
   const bool ch3Valid = busCh3V_ >= Config::INA3221_ALERT_MIN_BUS_V;
 
   // Suppress false alerts on unpowered/floating channels.
-  warnCh1_ = ch1Valid && (ch1mA_ >= Config::INA3221_WARN_MA_CH1);
-  warnCh2_ = ch2Valid && (ch2mA_ >= Config::INA3221_WARN_MA_CH2);
-  warnCh3_ = ch3Valid && (ch3mA_ >= Config::INA3221_WARN_MA_CH3);
-  critCh1_ = ch1Valid && (ch1mA_ >= Config::INA3221_CRIT_MA_CH1);
-  critCh2_ = ch2Valid && (ch2mA_ >= Config::INA3221_CRIT_MA_CH2);
-  critCh3_ = ch3Valid && (ch3mA_ >= Config::INA3221_CRIT_MA_CH3);
+  const float warnmA = static_cast<float>(warnmA_);
+  const float critmA = static_cast<float>(critmA_);
+  warnCh1_ = ch1Valid && (ch1mA_ >= warnmA);
+  warnCh2_ = ch2Valid && (ch2mA_ >= warnmA);
+  warnCh3_ = ch3Valid && (ch3mA_ >= warnmA);
+  critCh1_ = ch1Valid && (ch1mA_ >= critmA);
+  critCh2_ = ch2Valid && (ch2mA_ >= critmA);
+  critCh3_ = ch3Valid && (ch3mA_ >= critmA);
 }
 
 bool InaMonitor::ready() const
 {
   return ready_;
+}
+
+void InaMonitor::setThresholds(const uint16_t warnmA, const uint16_t critmA)
+{
+  warnmA_ = warnmA;
+  critmA_ = critmA;
 }
 
 void InaMonitor::resetPeaks()

@@ -39,12 +39,18 @@ User manual: `MANUAL.md`
 ## Settings Menu
 
 - `Min pulse` (us)
+- `Center` (us, neutral for `CENTER` mode and the knob midpoint)
 - `Max pulse` (us)
 - `Reverse`
 - `Sweep cycle` (0.5-10.0 s, default 3.0 s)
 - `Burn cycles` (`0` = infinite SWEEP, otherwise stop after selected cycle count)
+- `Volt cal` (live rail voltage, adjust to match a multimeter)
+- `Warn` / `Crit` (current alert thresholds for all channels)
 - `Save & exit`
 - `Cancel`
+
+While `Min pulse`, `Center` or `Max pulse` is being edited, the servo moves to the edited value (live preview).
+Hold `SELECT` anywhere in the menu to save and exit.
 
 ## Pin Mapping (Default)
 
@@ -73,8 +79,8 @@ Full mapping is in `pins.txt`.
 
 Main configuration is in `include/config.h`.
 
-To calibrate the servo rail voltage, compare the OLED reading with a multimeter
-and set `SERVO_VSENSE_CAL_FACTOR` to `multimeter voltage / OLED voltage`.
+To calibrate the servo rail voltage, open `Volt cal` in the settings menu and adjust
+the displayed voltage with `UP` / `DOWN` until it matches a multimeter.
 
 You can adjust:
 

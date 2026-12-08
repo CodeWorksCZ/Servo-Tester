@@ -32,6 +32,7 @@ private:
   void updateServoOutput(unsigned long nowMs);
   uint16_t readPotFiltered();
   float readServoRailVoltageV() const;
+  float calibratedRailVoltageV(const Settings &settings) const;
   void updateAlertLed() const;
   void updatePowerModeLeds() const;
   void handleUiInput(ButtonEvent upEvent, ButtonEvent downEvent, bool selectShortPress, bool selectLongPress);
@@ -75,7 +76,8 @@ private:
   // Display and detected power mode.
   bool displayReady_ = false;
   bool hvMode_ = false;
-  float servoRailVoltageV_ = 0.0f;
+  float servoRailVoltageV_ = 0.0f; // Calibrated with saved settings.
+  float railRawVoltageV_ = 0.0f;   // Uncalibrated divider reading.
   uint16_t displayPulseUs_ = 0;
   bool displayPulseInitialized_ = false;
 };

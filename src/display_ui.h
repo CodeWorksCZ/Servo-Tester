@@ -3,6 +3,8 @@
 
 #include <Arduino.h>
 
+#include "app_types.h"
+
 // Snapshot of one INA3221 channel for the channel table screen.
 struct ChannelReading
 {
@@ -45,7 +47,8 @@ void drawChannelsScreen(
     float servoRailVoltageV,
     const char *modeLabel);
 // Scrollable settings page with edit/navigation hints.
-void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, uint16_t minPulseUs, uint16_t maxPulseUs, bool reverse, uint16_t sweepCycleMs, uint16_t burnCycles);
+// railVoltageV is the rail voltage calibrated with the edited settings (live).
+void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, const Settings &settings, float railVoltageV);
 } // namespace DisplayUi
 
 #endif

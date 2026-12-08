@@ -192,11 +192,8 @@ void AppController::drawUi()
   DisplayUi::drawSettingsScreen(
       selectedMenuItem_,
       uiMode_ == UI_MENU_EDIT,
-      editSettings_.minPulseUs,
-      editSettings_.maxPulseUs,
-      editSettings_.reverse,
-      editSettings_.sweepCycleMs,
-      editSettings_.burnCycles);
+      editSettings_,
+      calibratedRailVoltageV(editSettings_));
 }
 
 void AppController::cycleStatusScreen()
@@ -266,6 +263,7 @@ void AppController::exitSettingsMenu(const bool save)
     // Apply and persist edited settings.
     savedSettings_ = editSettings_;
     SettingsStore::save(savedSettings_);
+    inaMonitor_.setThresholds(savedSettings_.warnmA, savedSettings_.critmA);
 
     if (controlMode_ == CONTROL_SWEEP)
     {
@@ -298,6 +296,29 @@ void AppController::adjustCurrentSetting(const int8_t direction, const bool fast
     }
 
     editSettings_.minPulseUs = static_cast<uint16_t>(candidate);
+    // Keep center inside the range.
+    if (editSettings_.centerPulseUs < editSettings_.minPulseUs)
+    {
+      editSettings_.centerPulseUs = editSettings_.minPulseUs;
+    }
+    return;
+  }
+
+  if (selectedMenuItem_ == MENU_CENTER_PULSE)
+  {
+    long candidate = static_cast<long>(editSettings_.centerPulseUs) + delta;
+
+    if (candidate < editSettings_.minPulseUs)
+    {
+      candidate = editSettings_.minPulseUs;
+    }
+
+    if (candidate > editSettings_.maxPulseUs)
+    {
+      candidate = editSettings_.maxPulseUs;
+    }
+
+    editSettings_.centerPulseUs = static_cast<uint16_t>(candidate);
     return;
   }
 
@@ -317,6 +338,56 @@ void AppController::adjustCurrentSetting(const int8_t direction, const bool fast
     }
 
     editSettings_.maxPulseUs = static_cast<uint16_t>(candidate);
+    // Keep center inside the range.
+    if (editSettings_.centerPulseUs > editSettings_.maxPulseUs)
+    {
+      editSettings_.centerPulseUs = editSettings_.maxPulseUs;
+    }
+    return;
+  }
+
+  if (selectedMenuItem_ == MENU_VOLT_CAL)
+  {
+    // 1 permille per step (10 when fast), i.e. about 5 mV at 5 V.
+    long candidate = static_cast<long>(editSettings_.voltCalPermille) + static_cast<long>(direction) * multiplier;
+    if (candidate < Config::SERVO_VSENSE_CAL_MIN_PERMILLE)
+    {
+      candidate = Config::SERVO_VSENSE_CAL_MIN_PERMILLE;
+    }
+    if (candidate > Config::SERVO_VSENSE_CAL_MAX_PERMILLE)
+    {
+      candidate = Config::SERVO_VSENSE_CAL_MAX_PERMILLE;
+    }
+    editSettings_.voltCalPermille = static_cast<uint16_t>(candidate);
+    return;
+  }
+
+  if (selectedMenuItem_ == MENU_WARN_MA || selectedMenuItem_ == MENU_CRIT_MA)
+  {
+    // Warn must stay <= Crit; editing one pushes the other along.
+    const long step = static_cast<long>(direction) * Config::INA3221_ALERT_MA_STEP * multiplier;
+    uint16_t &value = (selectedMenuItem_ == MENU_WARN_MA) ? editSettings_.warnmA : editSettings_.critmA;
+    long candidate = static_cast<long>(value) + step;
+    if (candidate < Config::INA3221_ALERT_MA_MIN)
+    {
+      candidate = Config::INA3221_ALERT_MA_MIN;
+    }
+    if (candidate > Config::INA3221_ALERT_MA_MAX)
+    {
+      candidate = Config::INA3221_ALERT_MA_MAX;
+    }
+    value = static_cast<uint16_t>(candidate);
+    if (editSettings_.warnmA > editSettings_.critmA)
+    {
+      if (selectedMenuItem_ == MENU_WARN_MA)
+      {
+        editSettings_.critmA = editSettings_.warnmA;
+      }
+      else
+      {
+        editSettings_.warnmA = editSettings_.critmA;
+      }
+    }
     return;
   }
 
@@ -360,23 +431,47 @@ void AppController::adjustCurrentSetting(const int8_t direction, const bool fast
 
 void AppController::updateServoOutput(const unsigned long nowMs)
 {
+  // Live preview: while a pulse value is being edited, drive the servo to it
+  // so end stops and neutral can be found by watching the servo.
+  if (uiMode_ == UI_MENU_EDIT &&
+      (selectedMenuItem_ == MENU_MIN_PULSE || selectedMenuItem_ == MENU_CENTER_PULSE ||
+       selectedMenuItem_ == MENU_MAX_PULSE))
+  {
+    currentPulseUs_ = (selectedMenuItem_ == MENU_MIN_PULSE)      ? editSettings_.minPulseUs
+                      : (selectedMenuItem_ == MENU_CENTER_PULSE) ? editSettings_.centerPulseUs
+                                                                 : editSettings_.maxPulseUs;
+    servoOutput_.writeMicroseconds(currentPulseUs_);
+    stabilizeDisplayPulseUs(currentPulseUs_, savedSettings_);
+    return;
+  }
+
   // Three independent output strategies: POT, CENTER, SWEEP.
   if (controlMode_ == CONTROL_POT)
   {
+    // Two linear halves: knob min..mid -> min..center, mid..max -> center..max,
+    // so the knob midpoint always gives the configured neutral pulse.
     constexpr long potMax = 1023L * Config::POT_OVERSAMPLE;
+    constexpr long potMid = potMax / 2;
     const long potValue = readPotFiltered();
     const long control = savedSettings_.reverse ? (potMax - potValue) : potValue;
-    currentPulseUs_ = static_cast<uint16_t>(map(control, 0, potMax, savedSettings_.minPulseUs, savedSettings_.maxPulseUs));
+    if (control <= potMid)
+    {
+      currentPulseUs_ = static_cast<uint16_t>(map(control, 0, potMid, savedSettings_.minPulseUs, savedSettings_.centerPulseUs));
+    }
+    else
+    {
+      currentPulseUs_ = static_cast<uint16_t>(map(control, potMid, potMax, savedSettings_.centerPulseUs, savedSettings_.maxPulseUs));
+    }
   }
   else if (controlMode_ == CONTROL_CENTER)
   {
-    currentPulseUs_ = static_cast<uint16_t>((savedSettings_.minPulseUs + savedSettings_.maxPulseUs) / 2);
+    currentPulseUs_ = savedSettings_.centerPulseUs;
   }
   else
   {
     if (sweepBurnDone_)
     {
-      currentPulseUs_ = static_cast<uint16_t>((savedSettings_.minPulseUs + savedSettings_.maxPulseUs) / 2);
+      currentPulseUs_ = savedSettings_.centerPulseUs;
       servoOutput_.writeMicroseconds(currentPulseUs_);
       stabilizeDisplayPulseUs(currentPulseUs_, savedSettings_);
       return;
@@ -507,13 +602,18 @@ uint16_t AppController::readPotFiltered()
   return potApplied_;
 }
 
+float AppController::calibratedRailVoltageV(const Settings &settings) const
+{
+  return railRawVoltageV_ * static_cast<float>(settings.voltCalPermille) * 0.001f;
+}
+
 float AppController::readServoRailVoltageV() const
 {
-  // ADC divider reconstruction to servo rail voltage.
+  // ADC divider reconstruction to servo rail voltage (uncalibrated).
   const int raw = analogRead(Config::SERVO_VSENSE_PIN);
   const float adcV = (static_cast<float>(raw) * Config::SERVO_VSENSE_ADC_REF_V) / 1023.0f;
   const float ratio = (Config::SERVO_VSENSE_R1_OHMS + Config::SERVO_VSENSE_R2_OHMS) / Config::SERVO_VSENSE_R2_OHMS;
-  return adcV * ratio * Config::SERVO_VSENSE_CAL_FACTOR;
+  return adcV * ratio;
 }
 
 void AppController::updateAlertLed() const
@@ -590,6 +690,43 @@ void AppController::handleUiInput(const ButtonEvent upEvent, const ButtonEvent d
     break;
 
   case UI_MENU_NAVIGATION:
+  case UI_MENU_EDIT:
+    if (selectLongPress)
+    {
+      // Long press anywhere in the menu: save and exit.
+      exitSettingsMenu(true);
+      break;
+    }
+    if (uiMode_ == UI_MENU_EDIT)
+    {
+      if (selectedMenuItem_ == MENU_REVERSE)
+      {
+        if (upEdge || downEdge || selectShortPress)
+        {
+          editSettings_.reverse = editSettings_.reverse ? 0 : 1;
+          uiMode_ = UI_MENU_NAVIGATION;
+        }
+      }
+      else
+      {
+        if (upPressed)
+        {
+          adjustCurrentSetting(1, buttonUp_.repeatCount >= Config::BUTTON_REPEAT_FAST_AFTER);
+        }
+
+        if (downPressed)
+        {
+          adjustCurrentSetting(-1, buttonDown_.repeatCount >= Config::BUTTON_REPEAT_FAST_AFTER);
+        }
+
+        if (selectShortPress)
+        {
+          uiMode_ = UI_MENU_NAVIGATION;
+        }
+      }
+      break;
+    }
+
     if (upPressed)
     {
       if (selectedMenuItem_ == 0)
@@ -620,34 +757,6 @@ void AppController::handleUiInput(const ButtonEvent upEvent, const ButtonEvent d
       else
       {
         uiMode_ = UI_MENU_EDIT;
-      }
-    }
-    break;
-
-  case UI_MENU_EDIT:
-    if (selectedMenuItem_ == MENU_REVERSE)
-    {
-      if (upEdge || downEdge || selectShortPress)
-      {
-        editSettings_.reverse = editSettings_.reverse ? 0 : 1;
-        uiMode_ = UI_MENU_NAVIGATION;
-      }
-    }
-    else
-    {
-      if (upPressed)
-      {
-        adjustCurrentSetting(1, buttonUp_.repeatCount >= Config::BUTTON_REPEAT_FAST_AFTER);
-      }
-
-      if (downPressed)
-      {
-        adjustCurrentSetting(-1, buttonDown_.repeatCount >= Config::BUTTON_REPEAT_FAST_AFTER);
-      }
-
-      if (selectShortPress)
-      {
-        uiMode_ = UI_MENU_NAVIGATION;
       }
     }
     break;
@@ -738,6 +847,7 @@ void AppController::begin()
     pinMode(Config::MODE_SWITCH_PIN, Config::MODE_SWITCH_USE_PULLUP ? INPUT_PULLUP : INPUT);
   }
 
+  inaMonitor_.setThresholds(savedSettings_.warnmA, savedSettings_.critmA);
   inaMonitor_.begin(Wire);
   if (Config::SERIAL_DEBUG_ENABLED)
   {
@@ -754,7 +864,8 @@ void AppController::update()
   const unsigned long nowMs = millis();
 
   // Rail voltage is always measured for the OLED header, even with a mode switch.
-  servoRailVoltageV_ = readServoRailVoltageV();
+  railRawVoltageV_ = readServoRailVoltageV();
+  servoRailVoltageV_ = calibratedRailVoltageV(savedSettings_);
 
   if (Config::MODE_SWITCH_PIN != 255)
   {

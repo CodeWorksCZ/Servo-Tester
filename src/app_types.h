@@ -9,9 +9,13 @@ struct Settings
   uint8_t version;        // Settings structure version for migration/validation.
   uint16_t minPulseUs;    // Servo minimum pulse width in microseconds.
   uint16_t maxPulseUs;    // Servo maximum pulse width in microseconds.
+  uint16_t centerPulseUs; // Servo neutral pulse (CENTER mode, POT knob midpoint).
   uint8_t reverse;        // 0 = normal, 1 = reversed potentiometer direction.
   uint16_t sweepCycleMs;  // Target duration for one full sweep cycle.
   uint16_t burnCycles;    // 0 = infinite SWEEP, otherwise stop after this many cycles.
+  uint16_t voltCalPermille; // Rail voltage calibration x1000 (multimeter / displayed).
+  uint16_t warnmA;        // Current warning threshold, all INA3221 channels.
+  uint16_t critmA;        // Current critical threshold, all INA3221 channels.
 };
 
 // Debounced button runtime state.
@@ -48,13 +52,17 @@ enum UiMode : uint8_t
 enum MenuItem : uint8_t
 {
   MENU_MIN_PULSE = 0,
-  MENU_MAX_PULSE = 1,
-  MENU_REVERSE = 2,
-  MENU_SWEEP_CYCLE = 3,
-  MENU_BURN_CYCLES = 4,
-  MENU_SAVE_EXIT = 5,
-  MENU_CANCEL = 6,
-  MENU_ITEM_COUNT = 7
+  MENU_CENTER_PULSE = 1,
+  MENU_MAX_PULSE = 2,
+  MENU_REVERSE = 3,
+  MENU_SWEEP_CYCLE = 4,
+  MENU_BURN_CYCLES = 5,
+  MENU_VOLT_CAL = 6,
+  MENU_WARN_MA = 7,
+  MENU_CRIT_MA = 8,
+  MENU_SAVE_EXIT = 9,
+  MENU_CANCEL = 10,
+  MENU_ITEM_COUNT = 11
 };
 
 // Pages visible from the status screen cycle.

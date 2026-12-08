@@ -13,9 +13,13 @@ Settings makeDefault()
   settings.version = Config::SETTINGS_VERSION;
   settings.minPulseUs = Config::PULSE_DEFAULT_MIN;
   settings.maxPulseUs = Config::PULSE_DEFAULT_MAX;
+  settings.centerPulseUs = Config::PULSE_DEFAULT_CENTER;
   settings.reverse = 0;
   settings.sweepCycleMs = Config::SWEEP_CYCLE_DEFAULT_MS;
   settings.burnCycles = Config::BURN_CYCLES_DEFAULT;
+  settings.voltCalPermille = Config::SERVO_VSENSE_CAL_DEFAULT_PERMILLE;
+  settings.warnmA = Config::INA3221_WARN_MA_DEFAULT;
+  settings.critmA = Config::INA3221_CRIT_MA_DEFAULT;
   return settings;
 }
 
@@ -42,6 +46,11 @@ bool isValid(const Settings &settings)
     return false;
   }
 
+  if (settings.centerPulseUs < settings.minPulseUs || settings.centerPulseUs > settings.maxPulseUs)
+  {
+    return false;
+  }
+
   if (settings.reverse > 1)
   {
     return false;
@@ -53,6 +62,18 @@ bool isValid(const Settings &settings)
   }
 
   if (settings.burnCycles > Config::BURN_CYCLES_MAX)
+  {
+    return false;
+  }
+
+  if (settings.voltCalPermille < Config::SERVO_VSENSE_CAL_MIN_PERMILLE ||
+      settings.voltCalPermille > Config::SERVO_VSENSE_CAL_MAX_PERMILLE)
+  {
+    return false;
+  }
+
+  if (settings.warnmA < Config::INA3221_ALERT_MA_MIN || settings.critmA > Config::INA3221_ALERT_MA_MAX ||
+      settings.warnmA > settings.critmA)
   {
     return false;
   }

@@ -16,6 +16,8 @@ public:
   bool ready() const;
   // Clear peak currents and restart droop reference from the present bus voltages.
   void resetPeaks();
+  // Set warning / critical current thresholds (mA) for all channels.
+  void setThresholds(uint16_t warnmA, uint16_t critmA);
   float ch1mA() const;
   float ch2mA() const;
   float ch3mA() const;
@@ -43,6 +45,8 @@ public:
 
 private:
   bool ready_ = false;
+  uint16_t warnmA_ = 0;
+  uint16_t critmA_ = 0;
   unsigned long lastUpdateMs_ = 0;
   float ch1mA_ = 0.0f;
   float ch2mA_ = 0.0f;

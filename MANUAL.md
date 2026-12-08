@@ -131,6 +131,7 @@ On the `CHAN` screen a short tap of `DOWN` changes the mode when the button is
 | `UP` / `DOWN` | Move the cursor | Change the value |
 | `UP` / `DOWN` hold | Repeats every 100 ms after 0.4 s | Repeats; after approx. 1.4 s, 10× larger steps |
 | `SELECT` | Edit the item / run `Save & exit` / `Cancel` | Finish editing |
+| `SELECT` hold (0.7 s) | Save and exit | Save and exit |
 
 ## 7. Control Modes
 
@@ -139,14 +140,17 @@ The active mode is shown in the header as `POT`, `CEN` or `SWP`.
 ### POT
 
 The servo follows the potentiometer across the configured `Min pulse` –
-`Max pulse` range. The input is filtered (4× oversampling, smoothing and a
+`Max pulse` range. The knob midpoint always gives the `Center` pulse: the
+lower half of the knob covers `Min pulse` – `Center`, the upper half
+`Center` – `Max pulse`. The input is filtered (4× oversampling, smoothing and a
 small hysteresis), so the servo does not twitch from ADC noise. The end stops
 are always reached exactly. `Reverse` inverts the knob direction.
 
 ### CENTER
 
-The servo is held at the middle of the configured range,
-`(Min pulse + Max pulse) / 2`. Useful for centering servo horns.
+The servo is held at the configured `Center` pulse (default 1500 µs), even
+if the `Min pulse` / `Max pulse` range is not symmetric. Useful for centering
+servo horns.
 
 ### SWEEP
 
@@ -245,28 +249,44 @@ If no INA3221 is detected, the screen shows `INA3221 not found` / `Check I2C wir
 
 Hold `SELECT` to open the menu. Five items are visible at a time; arrows on
 the right show that the list continues. The edited item is shown inverted.
+Hold `SELECT` again anywhere in the menu to save and exit.
+
+**Live preview:** while you edit `Min pulse`, `Center` or `Max pulse`, the
+servo moves to the value being edited. You can find the end stops and the
+neutral position by watching the servo. When you leave the item, the servo
+returns to the active control mode.
 
 | Item | Range | Step (fast) | Default |
 | --- | --- | --- | --- |
 | `Min pulse` | 500 µs up to `Max pulse` − 100 µs | 10 µs (100 µs) | 1000 µs |
+| `Center` | `Min pulse` up to `Max pulse` | 10 µs (100 µs) | 1500 µs |
 | `Max pulse` | `Min pulse` + 100 µs up to 2500 µs | 10 µs (100 µs) | 2000 µs |
-| `Reverse` | `ON` / `OFF` (any button toggles) | – | `OFF` |
+| `Reverse` | `ON` / `OFF` (any button toggles), `POT` mode only | – | `OFF` |
 | `Sweep cycle` | 0.5–10.0 s | 0.5 s | 3.0 s |
-| `Burn cycles` | 0–9999 (`0` = infinite) | 100 (1000) | 0 |
+| `Burn cycles` | 0–9999 (`0` = infinite) | 10 (100) | 0 |
+| `Volt cal` | Shows the live rail voltage; adjust it to match a multimeter (factor 0.500–1.500) | 0.1 % (1 %) | factor 0.958 |
+| `Warn` | 10 mA up to `Crit` | 10 mA (100 mA) | 900 mA |
+| `Crit` | `Warn` up to 5000 mA | 10 mA (100 mA) | 1300 mA |
 | `Save & exit` | Saves to EEPROM and returns | – | – |
 | `Cancel` | Discards changes and returns | – | – |
 
+If `Min pulse` or `Max pulse` moves past `Center`, `Center` moves with it.
+In the same way, `Warn` never exceeds `Crit`.
+
 Settings are stored in EEPROM and survive power-off. If the stored data is
 invalid or from an older firmware version, the defaults are restored
-automatically.
+automatically. Firmware v1.1 adds `Center`, `Volt cal`, `Warn` and `Crit`,
+so settings saved by v1.0 are reset to defaults once.
 
 > **Tip:** Before testing an unknown servo, narrow the range (for example
-> 1100–1900 µs) and widen it gradually, so the servo is not driven into its
-> mechanical end stops.
+> 1100–1900 µs). Then edit `Min pulse` / `Max pulse` with the live preview and
+> widen the range gradually until the servo just stops moving, so it is not
+> driven into its mechanical end stops.
 
 ## 10. Current Alerts (WR / CR)
 
-Each INA3221 channel has two thresholds (defaults):
+All INA3221 channels share two thresholds, set in the settings menu
+(`Warn`, `Crit`). Defaults:
 
 | Level | Threshold | Display |
 | --- | --- | --- |
@@ -278,7 +298,8 @@ Each INA3221 channel has two thresholds (defaults):
 - With the default 0.1 Ω shunts the measurement saturates at approx. 1.64 A,
   so keep the thresholds below that value.
 
-Thresholds are set per channel in `include/config.h`.
+The default values are `INA3221_WARN_MA_DEFAULT` and `INA3221_CRIT_MA_DEFAULT`
+in `include/config.h`.
 
 ## 11. STD / HV Detection and Voltage Calibration
 
@@ -293,12 +314,16 @@ Instead of automatic detection you can use a physical STD/HV switch: set
 
 ### Calibration
 
-1. Measure the servo rail with a multimeter.
-2. Compare the value with the header reading.
-3. Set `SERVO_VSENSE_CAL_FACTOR` in `include/config.h` to
-   `multimeter voltage / displayed voltage`.
+Calibration is done in the settings menu, no rebuild is needed:
 
-Example: the display shows 4.8 V, the multimeter 5.0 V → factor ≈ `1.042`.
+1. Power the servo rail and measure it with a multimeter.
+2. Hold `SELECT` to open the settings, select `Volt cal` and press `SELECT`.
+3. The item shows the live rail voltage. Press `UP` / `DOWN` until it matches
+   the multimeter (one step = 0.1 %, about 5 mV at 5 V).
+4. Hold `SELECT` to save.
+
+The calibration factor is stored in EEPROM. Its default is
+`SERVO_VSENSE_CAL_DEFAULT_PERMILLE` in `include/config.h` (958 = 0.958).
 If you change the divider resistors, also update `SERVO_VSENSE_R1_OHMS` and
 `SERVO_VSENSE_R2_OHMS`.
 
@@ -333,7 +358,7 @@ On Windows without `pio` in `PATH`:
 & "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -e pro16MHzatmega328 -t upload
 ```
 
-> **Note:** Flash is nearly full (approx. 97 % of 30 KB). Check the size
+> **Note:** Flash usage is approx. 92 % of 30 KB. Check the size
 > report after adding features.
 
 ## 14. Configuration Reference
@@ -347,9 +372,9 @@ All compile-time options are in [`include/config.h`](include/config.h).
 | Sweep | `SWEEP_CYCLE_MIN/MAX/DEFAULT/STEP_MS`, `BURN_CYCLES_*` |
 | Potentiometer filter | `POT_OVERSAMPLE`, `POT_FILTER_SHIFT`, `POT_HYSTERESIS` |
 | Buttons | `BUTTON_DEBOUNCE_MS`, `BUTTON_LONG_PRESS_MS`, `BUTTON_REPEAT_*`, `BUTTON_ACTIVE_LOW` |
-| Rail voltage | `SERVO_VSENSE_R1/R2_OHMS`, `SERVO_VSENSE_CAL_FACTOR`, `SERVO_VSENSE_HV_THRESHOLD_V`, `SERVO_VSENSE_HV_HYSTERESIS_V` |
+| Rail voltage | `SERVO_VSENSE_R1/R2_OHMS`, `SERVO_VSENSE_CAL_DEFAULT_PERMILLE`, `SERVO_VSENSE_HV_THRESHOLD_V`, `SERVO_VSENSE_HV_HYSTERESIS_V` |
 | STD/HV switch | `MODE_SWITCH_PIN`, `MODE_SWITCH_ACTIVE_LOW`, `MODE_SWITCH_USE_PULLUP` |
-| INA3221 | `INA3221_I2C_ADDRESS`, `INA3221_SHUNT_OHMS_CH*`, `INA3221_CAL_FACTOR_CH*`, `INA3221_WARN_MA_CH*`, `INA3221_CRIT_MA_CH*` |
+| INA3221 | `INA3221_I2C_ADDRESS`, `INA3221_SHUNT_OHMS_CH*`, `INA3221_CAL_FACTOR_CH*`, `INA3221_WARN_MA_DEFAULT`, `INA3221_CRIT_MA_DEFAULT` |
 | LEDs | `ALERT_LED_*`, `POWER_MODE_LED_ACTIVE_HIGH`, `LED_STARTUP_TEST_MS` |
 | Display | `UI_REFRESH_MS`, `GAUGE_DEADBAND_PERCENT`, `GAUGE_MAX_STEP_PERCENT` |
 | Debug | `SERIAL_DEBUG_ENABLED`, `SERIAL_DEBUG_BAUD` |
@@ -377,7 +402,7 @@ Only the selected language is compiled in, to save flash. Texts are in
 | `INA3221 not found` | Check `SDA` / `SCL` on `A4` / `A5`, the INA3221 supply and the I2C address (`0x40`). |
 | Servo does not move | Check the common ground, the servo supply and the signal on `D6`. |
 | Servo hits its end stops | Narrow `Min pulse` / `Max pulse` in the settings. |
-| Rail voltage reading is wrong | Calibrate `SERVO_VSENSE_CAL_FACTOR`, check the divider values. |
+| Rail voltage reading is wrong | Calibrate it with `Volt cal` in the settings; check the divider values. |
 | `STD` / `HV` flickers | The rail is near 5 V; adjust `SERVO_VSENSE_HV_THRESHOLD_V` or the hysteresis. |
 | Current stops at approx. 1640 mA | Shunt limit; use smaller shunts (for example 0.05 Ω) and update `INA3221_SHUNT_OHMS_CH*`. |
 | `MAX` / `dV` values are old | Hold `DOWN` on the `CHAN` screen to reset them. |
