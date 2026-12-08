@@ -20,7 +20,6 @@ public:
 private:
   // UI helpers and state-machine transitions.
   const char *modeLabel() const;
-  uint8_t pulseToAngle(uint16_t pulseUs, const Settings &settings) const;
   uint8_t pulseToPercent(uint16_t pulseUs, const Settings &settings) const;
   uint16_t stabilizeDisplayPulseUs(uint16_t rawPulseUs, const Settings &settings);
   void drawUi();
@@ -31,6 +30,7 @@ private:
   void exitSettingsMenu(bool save);
   void adjustCurrentSetting(int8_t direction, bool fast);
   void updateServoOutput(unsigned long nowMs);
+  uint16_t readPotFiltered();
   float readServoRailVoltageV() const;
   void updateAlertLed() const;
   void updatePowerModeLeds() const;
@@ -57,6 +57,10 @@ private:
 
   // Servo output state (including SWP mode internals).
   uint16_t currentPulseUs_ = 0;
+  // Potentiometer filter state (oversampled units, IIR value in 1/16 steps).
+  uint16_t potFilterQ4_ = 0;
+  uint16_t potApplied_ = 0;
+  bool potFilterReady_ = false;
   uint16_t sweepPulseUs_ = 0;
   int8_t sweepDirection_ = 1;
   uint32_t sweepCycleCounter_ = 0;

@@ -32,7 +32,8 @@ enum ButtonEvent : uint8_t
 {
   BUTTON_NONE = 0,
   BUTTON_PRESS = 1,  // Stable press edge.
-  BUTTON_REPEAT = 2  // Auto-repeat while the button is held.
+  BUTTON_REPEAT = 2, // Auto-repeat while the button is held.
+  BUTTON_TAP_RELEASE = 3 // Released before the first auto-repeat (short tap).
 };
 
 // Top-level UI state.
@@ -61,10 +62,8 @@ enum StatusScreen : uint8_t
 {
   SCREEN_DEFAULT = 0,
   SCREEN_GAUGE = 1,
-  SCREEN_CURRENT = 2,
-  SCREEN_VBUS = 3,
-  SCREEN_CURRENT_PEAK = 4,
-  SCREEN_COUNT = 5
+  SCREEN_CHANNELS = 2, // INA3221 table: current, bus voltage, droop, peak.
+  SCREEN_COUNT = 3
 };
 
 // Servo output control strategies.

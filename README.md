@@ -12,16 +12,15 @@ User manual: `MANUAL.md`
 ## Features
 
 - Servo control modes: `POT`, `CENTER`, `SWEEP`
-- OLED screens: `STATUS`, `GAUGE`, `CURRENT`, `VBUS`, `PEAK`
+- OLED screens: `STATUS`, `GAUGE`, `CHAN` (one table with current, bus voltage, droop and peak per channel)
 - SWEEP cycle counter shown only in SWEEP mode
 - Settings menu with EEPROM persistence
 - INA3221 current measurement on 3 channels
 - INA3221 bus voltage and droop (`dV`) view per channel
-- INA3221 per-channel warning/critical current alerts (`WR`/`CR`)
+- INA3221 per-channel warning/critical current alerts (`WR`/`CR`), shown as inverted channel number / inverted row
 - Optional alert LED output when any channel is in `WR` or `CR`
 - Optional STD/HV mode indicator LEDs
 - LED startup self-test
-- Automatic unit display (`mA` / `A`) on current screens
 - Servo rail mode detection (`STD` / `HV`) from ADC voltage sensing on `A1`
 - Measured servo rail voltage shown in the OLED header, with configurable calibration
 - Compile-time UI language selection through `include/config.h` and `include/lang.h`
@@ -29,9 +28,10 @@ User manual: `MANUAL.md`
 
 ## Controls
 
-- `SELECT` short press: switch LCD screen (`STATUS -> GAUGE -> CURRENT -> VBUS -> PEAK`)
+- `SELECT` short press: switch LCD screen (`STATUS -> GAUGE -> CHAN`)
 - `SELECT` long press: enter settings menu
 - `UP` / `DOWN` in status mode: change control mode (`POT`, `CENTER`, `SWEEP`)
+- Hold `DOWN` on the `CHAN` screen: reset peak current (`MAX`) and droop (`dV`)
 - `UP` / `DOWN` in menu: navigate items or change value
 - Hold `UP` / `DOWN` in menu: auto-repeat; after a longer hold pulse and burn-cycle values change in 10x steps
 - `SELECT` in menu: confirm
@@ -81,6 +81,7 @@ You can adjust:
 - UI language (`SERVO_TESTER_LANGUAGE`)
 - pin assignments
 - button debounce, long-press and auto-repeat timing
+- potentiometer filtering (`POT_OVERSAMPLE`, `POT_FILTER_SHIFT`, `POT_HYSTERESIS`)
 - servo pulse limits and step size
 - sweep timing and limits
 - burn-in cycle count limits

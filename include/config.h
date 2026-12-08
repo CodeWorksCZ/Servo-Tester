@@ -25,6 +25,10 @@ constexpr uint8_t OLED_RESET = 11; // Display RST
 // Device I/O pins
 constexpr uint8_t SERVO_PIN = 6;
 constexpr uint8_t POT_PIN = A0;
+// Potentiometer filtering for the servo output (POT mode).
+constexpr uint8_t POT_OVERSAMPLE = 4;   // ADC reads averaged per loop (sum range 0..1023*N).
+constexpr uint8_t POT_FILTER_SHIFT = 2; // IIR smoothing weight 1/2^shift per loop (0 = off).
+constexpr uint16_t POT_HYSTERESIS = 8;  // Ignore changes up to this many oversampled LSB (8/4 = 2 ADC LSB).
 // Servo rail voltage sensing (ADC)
 constexpr uint8_t SERVO_VSENSE_PIN = A1;
 constexpr float SERVO_VSENSE_R1_OHMS = 47000.0f; // top resistor to V+

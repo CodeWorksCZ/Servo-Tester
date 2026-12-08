@@ -40,7 +40,8 @@ ButtonEvent updatePressed(ButtonState &button, const unsigned long nowMs)
       button.repeatCount = 0;
       return BUTTON_PRESS;
     }
-    return BUTTON_NONE;
+    // Release edge: report a short tap if the hold never reached auto-repeat.
+    return (button.repeatCount == 0) ? BUTTON_TAP_RELEASE : BUTTON_NONE;
   }
 
   // Auto-repeat while held (wrap-safe time comparison).

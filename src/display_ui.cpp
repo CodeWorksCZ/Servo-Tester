@@ -84,58 +84,124 @@ void getMenuLabel(uint8_t item, char *buffer, size_t bufferLen, uint16_t minPuls
   }
 }
 
-void printCurrentAutoUnit(float currentmA)
+// Font metrics of the built-in 5x7 Adafruit font at text size 1.
+constexpr int16_t CHAR_W = 6;
+constexpr int16_t CHAR_H = 8;
+constexpr int16_t HEADER_LINE_Y = 9;
+
+// Format an unsigned fixed-point value (already scaled by 10^decimals)
+// into buf, e.g. (738, 2) -> "7.38". Returns text length.
+// Avoids Print::printFloat to save flash. buf must hold at least 8 chars.
+uint8_t formatFixed(char *buf, uint16_t scaled, uint8_t decimals)
 {
-  // Use amps above 1000 mA for better readability on 128x64 display.
-  if (currentmA >= 1000.0f || currentmA <= -1000.0f)
+  char tmp[8];
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < decimals; ++i)
   {
-    display.print(currentmA / 1000.0f, 2);
-    display.print(TXT_UNIT_A);
+    tmp[n++] = static_cast<char>('0' + (scaled % 10U));
+    scaled /= 10U;
   }
-  else
+  if (decimals > 0)
   {
-    display.print(currentmA, 1);
-    display.print(TXT_UNIT_MA);
+    tmp[n++] = '.';
   }
+  do
+  {
+    tmp[n++] = static_cast<char>('0' + (scaled % 10U));
+    scaled /= 10U;
+  } while (scaled > 0);
+
+  for (uint8_t i = 0; i < n; ++i)
+  {
+    buf[i] = tmp[n - 1 - i];
+  }
+  buf[n] = '\0';
+  return n;
 }
 
-void printAlertToken(bool warn, bool crit)
+// Round a non-negative float to an integer, clamped to [0, maxValue].
+uint16_t roundClamp(float value, uint16_t maxValue)
 {
-  if (crit)
+  if (value <= 0.0f)
   {
-    display.print(TXT_ALERT_CRIT);
+    return 0;
   }
-  else if (warn)
+  if (value >= static_cast<float>(maxValue))
   {
-    display.print(TXT_ALERT_WARN);
+    return maxValue;
+  }
+  return static_cast<uint16_t>(value + 0.5f);
+}
+
+// Print RAM text so that its last character ends at rightX.
+void printRight(const char *text, int16_t rightX, int16_t y)
+{
+  display.setCursor(rightX - static_cast<int16_t>(strlen(text)) * CHAR_W, y);
+  display.print(text);
+}
+
+// Print flash text so that its last character ends at rightX.
+void printRight(const __FlashStringHelper *text, int16_t rightX, int16_t y)
+{
+  display.setCursor(rightX - static_cast<int16_t>(strlen_P(reinterpret_cast<const char *>(text))) * CHAR_W, y);
+  display.print(text);
+}
+
+// Right-aligned unsigned integer.
+void printUnsignedRight(uint16_t value, int16_t rightX, int16_t y)
+{
+  char buf[8];
+  formatFixed(buf, value, 0);
+  printRight(buf, rightX, y);
+}
+
+// Right-aligned voltage in 4 characters: "7.38" below 10 V, "12.6" above.
+void printVoltsRight(float volts, int16_t rightX, int16_t y)
+{
+  char buf[8];
+  const uint16_t centiVolts = roundClamp(volts * 100.0f, 9999);
+  if (centiVolts >= 1000)
+  {
+    formatFixed(buf, (centiVolts + 5U) / 10U, 1);
   }
   else
   {
-    display.print(TXT_ALERT_NONE);
+    formatFixed(buf, centiVolts, 2);
   }
+  printRight(buf, rightX, y);
 }
 
 void drawHeader(const __FlashStringHelper *title, bool hvMode, float servoRailVoltageV, const char *modeLabel)
 {
-  // Common two-line header shared by all runtime screens.
+  // Single-line header shared by all runtime screens:
+  // TITLE   MODE  STD/HV   rail voltage
   display.setTextSize(1);
   display.setTextColor(SSD1306_WHITE);
 
   display.setCursor(0, 0);
   display.print(title);
 
-  display.setCursor(74, 0);
-  display.print(TXT_HEADER_MODE);
+  display.setCursor(48, 0);
   display.print(modeLabel != nullptr ? modeLabel : "---");
 
-  display.setCursor(0, 9);
-  display.print(TXT_HEADER_POWER);
+  display.setCursor(72, 0);
   display.print(hvMode ? TXT_POWER_HV : TXT_POWER_STD);
-  display.setCursor(78, 9);
-  display.print(servoRailVoltageV, 1);
-  display.print(F("V"));
 
-  display.drawFastHLine(0, 18, Config::SCREEN_WIDTH, SSD1306_WHITE);
+  char buf[8];
+  const uint8_t len = formatFixed(buf, roundClamp(servoRailVoltageV * 10.0f, 999), 1);
+  buf[len] = 'V';
+  buf[len + 1] = '\0';
+  printRight(buf, Config::SCREEN_WIDTH, 0);
+
+  display.drawFastHLine(0, HEADER_LINE_Y, Config::SCREEN_WIDTH, SSD1306_WHITE);
+}
+
+void drawSensorMissing()
+{
+  display.setCursor(0, 24);
+  display.print(TXT_INA_NOT_FOUND);
+  display.setCursor(0, 36);
+  display.print(TXT_CHECK_I2C);
 }
 } // namespace
 
@@ -159,7 +225,7 @@ void drawBootScreen()
 
 void drawStatusScreen(
     uint16_t currentPulseUs,
-    uint8_t angleDeg,
+    uint8_t positionPercent,
     uint16_t minPulseUs,
     uint16_t maxPulseUs,
     bool reverse,
@@ -173,45 +239,62 @@ void drawStatusScreen(
   display.clearDisplay();
   drawHeader(TXT_SCREEN_STATUS, hvMode, servoRailVoltageV, modeLabel);
 
-  display.setCursor(0, 22);
-  display.print(TXT_PULSE);
+  // Large pulse value is the primary information on this screen.
+  display.setTextSize(2);
+  display.setCursor(0, 13);
   display.print(currentPulseUs);
-  display.println(TXT_US);
+  display.setTextSize(1);
+  display.setCursor(display.getCursorX() + 2, 20);
+  display.print(TXT_US);
 
-  display.setCursor(0, 34);
-  display.print(TXT_ANGLE);
-  display.print(angleDeg);
-  display.println(TXT_DEG);
+  // Position in percent of the configured range, top right.
+  char buf[8];
+  const uint8_t len = formatFixed(buf, positionPercent, 0);
+  buf[len] = '%';
+  buf[len + 1] = '\0';
+  printRight(buf, Config::SCREEN_WIDTH, 13);
+  if (reverse)
+  {
+    printRight(TXT_REV_MARK, Config::SCREEN_WIDTH, 23);
+  }
 
-  display.setCursor(0, 46);
+  // Position bar.
+  constexpr int16_t barY = 32;
+  constexpr int16_t barH = 8;
+  constexpr int16_t barInnerW = Config::SCREEN_WIDTH - 4;
+  display.drawRect(0, barY, Config::SCREEN_WIDTH, barH, SSD1306_WHITE);
+  const uint8_t clamped = (positionPercent > 100) ? 100 : positionPercent;
+  const int16_t fillW = static_cast<int16_t>((static_cast<uint16_t>(barInnerW) * clamped) / 100U);
+  if (fillW > 0)
+  {
+    display.fillRect(2, barY + 2, fillW, barH - 4, SSD1306_WHITE);
+  }
+
+  display.setCursor(0, 44);
   display.print(TXT_RANGE);
   display.print(minPulseUs);
   display.print(TXT_DASH);
   display.print(maxPulseUs);
 
-  display.setCursor(0, 56);
+  display.setCursor(0, 55);
   display.print(TXT_REVERSE);
   display.print(reverse ? TXT_ON : TXT_OFF);
   if (showSwpCounter)
   {
-    // SWP-only counter: number of completed MAX->MIN cycles.
-    display.setCursor(56, 56);
+    // SWP-only counter: completed cycles, or remaining cycles in burn mode.
     if (burnCycles > 0)
     {
       const uint16_t left = (swpCounter >= burnCycles) ? 0 : static_cast<uint16_t>(burnCycles - swpCounter);
+      display.setCursor(64, 55);
       display.print(TXT_LEFT);
       display.print(left);
     }
     else
     {
+      display.setCursor(64, 55);
       display.print(TXT_COUNT);
       display.print(swpCounter);
     }
-  }
-  else
-  {
-    display.setCursor(56, 56);
-    display.print(TXT_HINT_MODE);
   }
 
   display.display();
@@ -232,158 +315,91 @@ void drawGaugeScreen(uint8_t valuePercent, bool hvMode, float servoRailVoltageV,
   display.setCursor(108, 49);
   display.print(F("100"));
 
+  // Percent value centered above the arc, clear of the needle.
+  char buf[8];
+  const uint8_t len = formatFixed(buf, valuePercent, 0);
+  buf[len] = '%';
+  buf[len + 1] = '\0';
+  display.setCursor(GAUGE_PIVOT_X - static_cast<int16_t>(len + 1) * CHAR_W / 2, 13);
+  display.print(buf);
+
   int16_t needleX = GAUGE_ARC_X[0];
   int16_t needleY = GAUGE_ARC_Y[0];
   gaugeNeedleEndpoint(valuePercent, needleX, needleY);
   display.drawLine(GAUGE_PIVOT_X, GAUGE_PIVOT_Y, needleX, needleY, SSD1306_WHITE);
   display.fillCircle(GAUGE_PIVOT_X, GAUGE_PIVOT_Y, 2, SSD1306_WHITE);
 
-  display.setCursor(54, 49);
-  display.print(valuePercent);
-  display.print(TXT_PERCENT);
-
   display.display();
 }
 
-void drawCurrentScreen(
+void drawChannelsScreen(
     bool sensorReady,
-    float currentCh1mA,
-    float currentCh2mA,
-    float currentCh3mA,
-    bool warnCh1,
-    bool warnCh2,
-    bool warnCh3,
-    bool critCh1,
-    bool critCh2,
-    bool critCh3,
+    const ChannelReading channels[CHANNEL_COUNT],
     bool hvMode,
     float servoRailVoltageV,
     const char *modeLabel)
 {
   display.clearDisplay();
-  drawHeader(TXT_SCREEN_CURRENT, hvMode, servoRailVoltageV, modeLabel);
+  drawHeader(TXT_SCREEN_CHANNELS, hvMode, servoRailVoltageV, modeLabel);
 
   if (!sensorReady)
   {
     // Graceful error state if INA3221 is disconnected/miswired.
-    display.setCursor(0, 26);
-    display.print(TXT_INA_NOT_FOUND);
-    display.setCursor(0, 38);
-    display.print(TXT_CHECK_I2C);
+    drawSensorMissing();
     display.display();
     return;
   }
 
-  display.setCursor(0, 22);
-  display.print(TXT_CH1);
-  printCurrentAutoUnit(currentCh1mA);
-  display.setCursor(106, 22);
-  printAlertToken(warnCh1, critCh1);
+  // Right edges of the table columns (21 characters per row):
+  // "#   mA    V   dV  MAX"
+  // "1 1234 7.38 0.12 1640"
+  constexpr int16_t colMaRight = 6 * CHAR_W;
+  constexpr int16_t colVRight = 11 * CHAR_W;
+  constexpr int16_t colDvRight = 16 * CHAR_W;
+  constexpr int16_t colMaxRight = 21 * CHAR_W;
+  constexpr int16_t headerY = 12;
+  constexpr int16_t firstRowY = 24;
+  constexpr int16_t rowStepY = 11;
 
-  display.setCursor(0, 34);
-  display.print(TXT_CH2);
-  printCurrentAutoUnit(currentCh2mA);
-  display.setCursor(106, 34);
-  printAlertToken(warnCh2, critCh2);
+  display.setCursor(0, headerY);
+  display.print(F("#"));
+  printRight(TXT_COL_MA, colMaRight, headerY);
+  printRight(TXT_COL_V, colVRight, headerY);
+  printRight(TXT_COL_DV, colDvRight, headerY);
+  printRight(TXT_COL_MAX, colMaxRight, headerY);
+  display.drawFastHLine(0, headerY + CHAR_H + 1, Config::SCREEN_WIDTH, SSD1306_WHITE);
 
-  display.setCursor(0, 46);
-  display.print(TXT_CH3);
-  printCurrentAutoUnit(currentCh3mA);
-  display.setCursor(106, 46);
-  printAlertToken(warnCh3, critCh3);
-
-  display.setCursor(0, 56);
-  display.print(TXT_HINT_NEXT_MENU);
-
-  display.display();
-}
-
-void drawVoltageScreen(
-    bool sensorReady,
-    float busCh1V,
-    float busCh2V,
-    float busCh3V,
-    float droopCh1V,
-    float droopCh2V,
-    float droopCh3V,
-    bool warnCh1,
-    bool warnCh2,
-    bool warnCh3,
-    bool critCh1,
-    bool critCh2,
-    bool critCh3,
-    bool hvMode,
-    float servoRailVoltageV,
-    const char *modeLabel)
-{
-  display.clearDisplay();
-  drawHeader(TXT_SCREEN_VBUS, hvMode, servoRailVoltageV, modeLabel);
-
-  if (!sensorReady)
+  for (uint8_t i = 0; i < CHANNEL_COUNT; ++i)
   {
-    display.setCursor(0, 26);
-    display.print(TXT_INA_NOT_FOUND);
-    display.display();
-    return;
+    const ChannelReading &ch = channels[i];
+    const int16_t y = firstRowY + static_cast<int16_t>(i) * rowStepY;
+
+    // Critical: whole row inverted. Warning: only the channel number inverted.
+    if (ch.crit)
+    {
+      display.fillRect(0, y - 1, Config::SCREEN_WIDTH, CHAR_H + 1, SSD1306_WHITE);
+      display.setTextColor(SSD1306_BLACK);
+    }
+    else if (ch.warn)
+    {
+      display.fillRect(0, y - 1, CHAR_W + 1, CHAR_H + 1, SSD1306_WHITE);
+      display.setTextColor(SSD1306_BLACK);
+    }
+
+    display.setCursor(1, y);
+    display.print(static_cast<char>('1' + i));
+    if (!ch.crit)
+    {
+      display.setTextColor(SSD1306_WHITE);
+    }
+
+    printUnsignedRight(roundClamp(ch.currentmA, 9999), colMaRight, y);
+    printVoltsRight(ch.busV, colVRight, y);
+    printVoltsRight(ch.droopV, colDvRight, y);
+    printUnsignedRight(roundClamp(ch.peakmA, 9999), colMaxRight, y);
+
+    display.setTextColor(SSD1306_WHITE);
   }
-
-  display.setCursor(0, 22);
-  display.print(F("1:"));
-  display.print(busCh1V, 2);
-  display.print(TXT_V_DROOP);
-  display.print(droopCh1V, 2);
-  display.setCursor(106, 22);
-  printAlertToken(warnCh1, critCh1);
-
-  display.setCursor(0, 34);
-  display.print(F("2:"));
-  display.print(busCh2V, 2);
-  display.print(TXT_V_DROOP);
-  display.print(droopCh2V, 2);
-  display.setCursor(106, 34);
-  printAlertToken(warnCh2, critCh2);
-
-  display.setCursor(0, 46);
-  display.print(F("3:"));
-  display.print(busCh3V, 2);
-  display.print(TXT_V_DROOP);
-  display.print(droopCh3V, 2);
-  display.setCursor(106, 46);
-  printAlertToken(warnCh3, critCh3);
-
-  display.setCursor(0, 56);
-  display.print(TXT_HINT_NEXT_MENU);
-
-  display.display();
-}
-
-void drawCurrentPeakScreen(bool sensorReady, float peakCh1mA, float peakCh2mA, float peakCh3mA, bool hvMode, float servoRailVoltageV, const char *modeLabel)
-{
-  display.clearDisplay();
-  drawHeader(TXT_SCREEN_PEAK, hvMode, servoRailVoltageV, modeLabel);
-
-  if (!sensorReady)
-  {
-    display.setCursor(0, 26);
-    display.print(TXT_INA_NOT_FOUND);
-    display.display();
-    return;
-  }
-
-  display.setCursor(0, 22);
-  display.print(TXT_CH1_MAX);
-  printCurrentAutoUnit(peakCh1mA);
-
-  display.setCursor(0, 34);
-  display.print(TXT_CH2_MAX);
-  printCurrentAutoUnit(peakCh2mA);
-
-  display.setCursor(0, 46);
-  display.print(TXT_CH3_MAX);
-  printCurrentAutoUnit(peakCh3mA);
-
-  display.setCursor(0, 56);
-  display.print(TXT_HINT_NEXT_MENU);
 
   display.display();
 }
@@ -398,15 +414,15 @@ void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, uint16_t minPul
   display.print(TXT_SETTINGS);
   if (editMode)
   {
-    display.setCursor(86, 0);
-    display.print(TXT_EDIT);
+    printRight(TXT_EDIT, Config::SCREEN_WIDTH, 0);
   }
 
-  // Keep one line free for control hints at the bottom.
-  constexpr uint8_t visibleRows = 3;
+  // Five visible rows, bottom line reserved for control hints.
+  constexpr uint8_t visibleRows = 5;
   constexpr uint8_t menuItemCount = static_cast<uint8_t>(MENU_ITEM_COUNT);
-  constexpr int16_t rowStartY = 14;
-  constexpr int16_t rowStepY = 14;
+  constexpr int16_t rowStartY = 11;
+  constexpr int16_t rowStepY = 9;
+  constexpr int16_t scrollMarkX = Config::SCREEN_WIDTH - CHAR_W;
   uint8_t firstVisible = 0;
 
   if (selectedMenuItem >= visibleRows)
@@ -426,13 +442,33 @@ void drawSettingsScreen(uint8_t selectedMenuItem, bool editMode, uint16_t minPul
     getMenuLabel(item, line, sizeof(line), minPulseUs, maxPulseUs, reverse, sweepCycleMs, burnCycles);
 
     const int16_t y = rowStartY + (row * rowStepY);
+    const bool selected = item == selectedMenuItem;
+    if (selected && editMode)
+    {
+      // Edited item is shown inverted.
+      display.fillRect(0, y - 1, scrollMarkX - 1, CHAR_H + 1, SSD1306_WHITE);
+      display.setTextColor(SSD1306_BLACK);
+    }
     display.setCursor(0, y);
-    display.print(item == selectedMenuItem ? '>' : ' ');
+    display.print(selected ? '>' : ' ');
     display.print(line);
+    display.setTextColor(SSD1306_WHITE);
   }
 
-  display.drawFastHLine(0, 54, Config::SCREEN_WIDTH, SSD1306_WHITE);
-  display.setCursor(0, 56);
+  // Scroll indicators (CP437 arrow glyphs).
+  if (firstVisible > 0)
+  {
+    display.setCursor(scrollMarkX, rowStartY);
+    display.print(static_cast<char>(0x18));
+  }
+  if (firstVisible + visibleRows < menuItemCount)
+  {
+    display.setCursor(scrollMarkX, rowStartY + (visibleRows - 1) * rowStepY);
+    display.print(static_cast<char>(0x19));
+  }
+
+  display.drawFastHLine(0, 55, Config::SCREEN_WIDTH, SSD1306_WHITE);
+  display.setCursor(0, 57);
   if (editMode)
   {
     display.print(TXT_HINT_EDIT);

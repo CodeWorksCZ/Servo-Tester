@@ -1,275 +1,392 @@
-# Servo Tester - User Manual
+# Servo Tester – User Manual
 
-## 1. Device Purpose
+RC servo tester based on the Arduino Pro Mini (ATmega328P, 16 MHz) with an OLED
+display, three control modes, and current / voltage monitoring of up to three
+servo channels through an INA3221.
 
-This project is an RC servo tester based on Arduino Pro Mini with:
+![Servo Tester render](hardware/Images/Render.png)
 
-- servo control modes (`POT`, `CENTER`, `SWEEP`)
-- OLED user interface
-- current and voltage monitoring through INA3221 on up to 3 channels
-- STD/HV servo rail indication
-- optional warning/critical alert LED
+## Contents
 
-## 2. Basic Wiring
+1. [Features](#1-features)
+2. [Specifications](#2-specifications)
+3. [Wiring](#3-wiring)
+4. [Power](#4-power)
+5. [Quick Start](#5-quick-start)
+6. [Controls](#6-controls)
+7. [Control Modes](#7-control-modes)
+8. [OLED Screens](#8-oled-screens)
+9. [Settings Menu](#9-settings-menu)
+10. [Current Alerts (WR / CR)](#10-current-alerts-wr--cr)
+11. [STD / HV Detection and Voltage Calibration](#11-std--hv-detection-and-voltage-calibration)
+12. [LEDs](#12-leds)
+13. [Build and Upload](#13-build-and-upload)
+14. [Configuration Reference](#14-configuration-reference)
+15. [Language Selection](#15-language-selection)
+16. [Troubleshooting](#16-troubleshooting)
 
-Use `pins.txt` as the current source of truth for pin mapping.
+---
 
-Minimum required for operation:
+## 1. Features
 
-- Arduino Pro Mini with uploaded firmware
-- OLED display (software SPI)
-- `SELECT` button, ideally also `UP` and `DOWN`
-- servo signal on `D6`
-- common `GND` between Arduino and servo power
+- Three control modes: `POT` (potentiometer), `CENTER`, `SWEEP`
+- `SWEEP` with adjustable cycle time and optional burn-in cycle count
+- Filtered potentiometer input, so the servo stays still when the knob is not moved
+- OLED screens: `STATUS`, `GAUGE`, `CHAN`
+- Current, bus voltage, voltage droop and peak current on 3 INA3221 channels
+- Warning / critical current alerts per channel, with an optional alert LED
+- Automatic `STD` / `HV` servo rail detection with indicator LEDs
+- Settings stored in EEPROM
+- English or Czech UI, selected at compile time
 
-Optional INA3221 connection:
+## 2. Specifications
 
-- `A4` = `SDA`
-- `A5` = `SCL`
+| Parameter | Value |
+| --- | --- |
+| MCU | ATmega328P, 16 MHz (Arduino Pro Mini) |
+| Display | SSD1306 OLED 128×64, software SPI |
+| Servo pulse range | 500–2500 µs (adjustable min/max, minimum span 100 µs) |
+| Servo frame rate | 50 Hz (Arduino `Servo` library) |
+| Sweep cycle | 0.5–10.0 s per full min → max → min cycle |
+| Burn-in cycles | 0 (infinite) to 9999 |
+| Current measurement | 3 channels, 0.1 Ω shunts, up to approx. 1.64 A per channel |
+| INA3221 refresh | 200 ms |
+| Rail voltage sensing | ADC on `A1`, 47k / 22k divider, up to approx. 15 V |
+| Logic supply | 5 V |
 
-Optional LED outputs:
+## 3. Wiring
 
-- `D4` = INA3221 warning/critical alert LED
-- `D7` = STD servo rail indicator LED
-- `D8` = HV servo rail indicator LED
+The full pin list is in [`pins.txt`](pins.txt).
 
-## 3. Power
+| Pin | Function |
+| --- | --- |
+| `D2` | `UP` button (to GND) |
+| `D3` | `DOWN` button (to GND) |
+| `D4` | Alert LED (optional) |
+| `D5` | `SELECT` button (to GND) |
+| `D6` | Servo signal |
+| `D7` | STD rail LED (optional) |
+| `D8` | HV rail LED (optional) |
+| `D9` | OLED `CLK` / `D0` |
+| `D10` | OLED `MOSI` / `DIN` / `D1` |
+| `D11` | OLED `RST` |
+| `D12` | OLED `DC` |
+| `D13` | OLED `CS` |
+| `A0` | Potentiometer wiper |
+| `A1` | Servo rail voltage divider |
+| `A4` | INA3221 `SDA` |
+| `A5` | INA3221 `SCL` |
 
-- logic side (Arduino + OLED + INA3221): stable `5V`
-- servo side: according to servo type (`STD` or `HV`)
-- always use a common ground between logic and servo power
+Buttons use the internal pull-ups and are active low (button connects the pin
+to GND).
+
+Minimum for operation: Arduino with firmware, OLED, `SELECT` button (ideally
+also `UP` and `DOWN`), servo signal on `D6`, and a common ground between the
+Arduino and the servo supply. The INA3221 and all LEDs are optional.
+
+## 4. Power
+
+- Logic (Arduino, OLED, INA3221): stable 5 V.
+- Servo rail: according to the servo type (`STD` approx. 4.8–6 V, `HV` up to 8.4 V).
+- Always connect the logic ground and the servo supply ground together.
 
 Recommended on the servo rail:
 
-- bulk capacitor `470-1000 uF`
-- local `100 nF` capacitor near each servo connector
+- bulk capacitor 470–1000 µF
+- 100 nF ceramic capacitor near each servo connector
 
-## 4. Build and Upload
+> **Note:** The rail voltage is measured relative to the 5 V logic supply, so
+> an unstable 5 V supply also makes the displayed rail voltage less accurate.
 
-From the project root:
+## 5. Quick Start
+
+1. Connect the servo and the servo power supply.
+2. Power on the tester. All LEDs light up for 0.5 s (self-test), then the
+   `STATUS` screen appears.
+3. The tester starts in `POT` mode. Turn the potentiometer to move the servo.
+4. Press `UP` / `DOWN` to switch between `POT`, `CENTER` and `SWEEP`.
+5. Short-press `SELECT` to cycle through the screens.
+6. Hold `SELECT` to open the settings (pulse range, reverse, sweep time,
+   burn-in cycles).
+
+## 6. Controls
+
+### Status screens
+
+| Action | Result |
+| --- | --- |
+| `SELECT` short press | Next screen (`STATUS` → `GAUGE` → `CHAN` → `STATUS`) |
+| `SELECT` hold (0.7 s) | Open the settings menu |
+| `UP` | Next control mode |
+| `DOWN` | Previous control mode |
+| `DOWN` hold (0.7 s) on `CHAN` | Reset `MAX` and `dV` |
+
+On the `CHAN` screen a short tap of `DOWN` changes the mode when the button is
+**released**, so that holding `DOWN` for a reset does not change the mode.
+
+### Settings menu
+
+| Action | Navigating | Editing a value |
+| --- | --- | --- |
+| `UP` / `DOWN` | Move the cursor | Change the value |
+| `UP` / `DOWN` hold | Repeats every 100 ms after 0.4 s | Repeats; after approx. 1.4 s, 10× larger steps |
+| `SELECT` | Edit the item / run `Save & exit` / `Cancel` | Finish editing |
+
+## 7. Control Modes
+
+The active mode is shown in the header as `POT`, `CEN` or `SWP`.
+
+### POT
+
+The servo follows the potentiometer across the configured `Min pulse` –
+`Max pulse` range. The input is filtered (4× oversampling, smoothing and a
+small hysteresis), so the servo does not twitch from ADC noise. The end stops
+are always reached exactly. `Reverse` inverts the knob direction.
+
+### CENTER
+
+The servo is held at the middle of the configured range,
+`(Min pulse + Max pulse) / 2`. Useful for centering servo horns.
+
+### SWEEP
+
+The servo moves continuously min → max → min. One cycle takes the configured
+`Sweep cycle` time. The timing follows the real clock, so the cycle time stays
+accurate even while the display is being redrawn.
+
+- `Burn cycles` = `0`: runs until the mode is changed; the `STATUS` screen
+  shows completed cycles as `Cnt`.
+- `Burn cycles` > `0`: the `STATUS` screen shows the remaining cycles as `L`.
+  After the last cycle the servo stops at the center position.
+
+The counter restarts when you enter `SWEEP` mode or save the settings.
+
+## 8. OLED Screens
+
+All status screens share a one-line header:
+
+```text
+STATUS  POT STD   5.0V
+```
+
+| Field | Meaning |
+| --- | --- |
+| `STATUS` | Screen title |
+| `POT` | Control mode (`POT`, `CEN`, `SWP`) |
+| `STD` | Detected rail mode (`STD` or `HV`) |
+| `5.0V` | Measured servo rail voltage |
+
+### 8.1 STATUS
+
+```text
+STATUS  POT STD   5.0V
+----------------------
+1500 us            50%
+                   REV
+[#########           ]
+Range:1000-2000
+Rev:OFF     Cnt:12
+```
+
+- **Large number**: current servo pulse in µs.
+- **`%`** and **bar**: position within the configured range (0 % = `Min pulse`,
+  100 % = `Max pulse`).
+- **`REV`**: shown when `Reverse` is enabled.
+- **`Range`**: configured pulse range.
+- **`Cnt` / `L`**: in `SWEEP` only, completed or remaining cycles.
+
+### 8.2 GAUGE
+
+```text
+GAUGE   POT STD   5.0V
+----------------------
+          50%
+        .------.
+   0   /        \   100
+            |
+            o
+```
+
+Needle gauge of the servo position, 0–100 % of the configured range. The
+displayed value is smoothed so that the needle does not flicker.
+
+### 8.3 CHAN
+
+```text
+CHAN    POT STD   5.0V
+----------------------
+#   mA    V   dV  MAX
+----------------------
+1  125 6.05 0.03  420
+2    0 0.00 0.00    0
+3 1250 5.91 0.17 1300
+```
+
+| Column | Meaning |
+| --- | --- |
+| `#` | INA3221 channel |
+| `mA` | Live current |
+| `V` | Bus voltage (`7.38` below 10 V, `12.6` above) |
+| `dV` | Voltage droop from the highest voltage seen since startup or reset |
+| `MAX` | Peak current since startup or reset |
+
+- **Warning** (`WR`): the channel number is shown inverted.
+- **Critical** (`CR`): the whole row is shown inverted.
+
+**Reset:** hold `DOWN` for 0.7 s to reset `MAX` and `dV`. The droop reference
+restarts from the present voltage, so reset it while the servo is idle.
+
+`dV` shows how much the supply sags under load; `MAX` catches short current
+spikes during fast moves or stall tests.
+
+If no INA3221 is detected, the screen shows `INA3221 not found` / `Check I2C wiring`.
+
+## 9. Settings Menu
+
+Hold `SELECT` to open the menu. Five items are visible at a time; arrows on
+the right show that the list continues. The edited item is shown inverted.
+
+| Item | Range | Step (fast) | Default |
+| --- | --- | --- | --- |
+| `Min pulse` | 500 µs up to `Max pulse` − 100 µs | 10 µs (100 µs) | 1000 µs |
+| `Max pulse` | `Min pulse` + 100 µs up to 2500 µs | 10 µs (100 µs) | 2000 µs |
+| `Reverse` | `ON` / `OFF` (any button toggles) | – | `OFF` |
+| `Sweep cycle` | 0.5–10.0 s | 0.5 s | 3.0 s |
+| `Burn cycles` | 0–9999 (`0` = infinite) | 100 (1000) | 0 |
+| `Save & exit` | Saves to EEPROM and returns | – | – |
+| `Cancel` | Discards changes and returns | – | – |
+
+Settings are stored in EEPROM and survive power-off. If the stored data is
+invalid or from an older firmware version, the defaults are restored
+automatically.
+
+> **Tip:** Before testing an unknown servo, narrow the range (for example
+> 1100–1900 µs) and widen it gradually, so the servo is not driven into its
+> mechanical end stops.
+
+## 10. Current Alerts (WR / CR)
+
+Each INA3221 channel has two thresholds (defaults):
+
+| Level | Threshold | Display |
+| --- | --- | --- |
+| Warning (`WR`) | 900 mA | Channel number inverted |
+| Critical (`CR`) | 1300 mA | Whole row inverted |
+
+- Channels with a bus voltage below 0.5 V (not connected) never raise an alert.
+- While any channel is in `WR` or `CR`, the alert LED on `D4` is on.
+- With the default 0.1 Ω shunts the measurement saturates at approx. 1.64 A,
+  so keep the thresholds below that value.
+
+Thresholds are set per channel in `include/config.h`.
+
+## 11. STD / HV Detection and Voltage Calibration
+
+The servo rail voltage is measured on `A1` through a resistor divider and shown
+in the header.
+
+- Rail above **5.0 V** → `HV`
+- Rail below **4.6 V** → `STD` (0.4 V hysteresis prevents flicker)
+
+Instead of automatic detection you can use a physical STD/HV switch: set
+`MODE_SWITCH_PIN` in `include/config.h`. The voltage is still displayed.
+
+### Calibration
+
+1. Measure the servo rail with a multimeter.
+2. Compare the value with the header reading.
+3. Set `SERVO_VSENSE_CAL_FACTOR` in `include/config.h` to
+   `multimeter voltage / displayed voltage`.
+
+Example: the display shows 4.8 V, the multimeter 5.0 V → factor ≈ `1.042`.
+If you change the divider resistors, also update `SERVO_VSENSE_R1_OHMS` and
+`SERVO_VSENSE_R2_OHMS`.
+
+## 12. LEDs
+
+| LED | Pin | On when |
+| --- | --- | --- |
+| Alert | `D4` | Any channel in `WR` or `CR` |
+| STD | `D7` | Rail detected as `STD` |
+| HV | `D8` | Rail detected as `HV` |
+
+All LEDs light up for 0.5 s at power-on as a self-test. Each LED can be
+disabled (pin set to `255`) or its polarity changed in `include/config.h`.
+
+## 13. Build and Upload
+
+The firmware is a [PlatformIO](https://platformio.org/) project.
+
+1. Install PlatformIO (VS Code extension or CLI).
+2. Connect a USB-serial adapter (FTDI / CH340) to the Pro Mini programming header.
+3. Optionally set `upload_port` in `platformio.ini` (for example `COM5`).
+4. Build and upload:
+
+```bash
+pio run -e pro16MHzatmega328              # build
+pio run -e pro16MHzatmega328 -t upload    # build and upload
+```
+
+On Windows without `pio` in `PATH`:
 
 ```powershell
-& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run
-& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -t upload
+& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -e pro16MHzatmega328 -t upload
 ```
 
-## 5. Controls
+> **Note:** Flash is nearly full (approx. 97 % of 30 KB). Check the size
+> report after adding features.
 
-In status mode:
+## 14. Configuration Reference
 
-- short press `SELECT`: next screen
-- long press `SELECT`: enter settings
-- `UP` / `DOWN`: change control mode (`POT` / `CENTER` / `SWEEP`)
+All compile-time options are in [`include/config.h`](include/config.h).
 
-In settings:
+| Group | Main options |
+| --- | --- |
+| Pins | `SERVO_PIN`, `POT_PIN`, `BTN_*_PIN`, `OLED_*`, LED pins |
+| Pulse limits | `PULSE_MIN_LIMIT`, `PULSE_MAX_LIMIT`, `PULSE_DEFAULT_MIN/MAX`, `PULSE_STEP_US`, `MIN_PULSE_SPAN_US` |
+| Sweep | `SWEEP_CYCLE_MIN/MAX/DEFAULT/STEP_MS`, `BURN_CYCLES_*` |
+| Potentiometer filter | `POT_OVERSAMPLE`, `POT_FILTER_SHIFT`, `POT_HYSTERESIS` |
+| Buttons | `BUTTON_DEBOUNCE_MS`, `BUTTON_LONG_PRESS_MS`, `BUTTON_REPEAT_*`, `BUTTON_ACTIVE_LOW` |
+| Rail voltage | `SERVO_VSENSE_R1/R2_OHMS`, `SERVO_VSENSE_CAL_FACTOR`, `SERVO_VSENSE_HV_THRESHOLD_V`, `SERVO_VSENSE_HV_HYSTERESIS_V` |
+| STD/HV switch | `MODE_SWITCH_PIN`, `MODE_SWITCH_ACTIVE_LOW`, `MODE_SWITCH_USE_PULLUP` |
+| INA3221 | `INA3221_I2C_ADDRESS`, `INA3221_SHUNT_OHMS_CH*`, `INA3221_CAL_FACTOR_CH*`, `INA3221_WARN_MA_CH*`, `INA3221_CRIT_MA_CH*` |
+| LEDs | `ALERT_LED_*`, `POWER_MODE_LED_ACTIVE_HIGH`, `LED_STARTUP_TEST_MS` |
+| Display | `UI_REFRESH_MS`, `GAUGE_DEADBAND_PERCENT`, `GAUGE_MAX_STEP_PERCENT` |
+| Debug | `SERIAL_DEBUG_ENABLED`, `SERIAL_DEBUG_BAUD` |
 
-- `UP` / `DOWN`: move in the menu or change the current value
-- hold `UP` / `DOWN`: repeat automatically; after a longer hold, `Min pulse`,
-  `Max pulse` and `Burn cycles` change in 10x larger steps
-- `SELECT`: confirm / enter edit mode / leave edit mode
+> When you change the layout of the stored settings, increase
+> `SETTINGS_VERSION` so that old EEPROM data is replaced by defaults.
 
-## 6. Control Modes
+## 15. Language Selection
 
-- `POT`: servo position follows the potentiometer
-- `CENTER`: fixed center position
-- `SWEEP`: automatic cycle between minimum and maximum pulse
-
-In `SWEEP`, the status screen shows a cycle counter:
-
-- infinite mode: completed cycle count
-- burn-in mode: remaining cycles
-
-## 7. OLED Screens
-
-- `STATUS`: pulse, angle, range, reverse, SWP counter
-- `GAUGE`: 0-100% needle gauge
-- `CURRENT`: channel currents and `WR/CR` flags
-- `VBUS`: bus voltage and voltage droop (`dV`) on each channel
-- `PEAK`: maximum current on each channel
-
-Short press `SELECT` to cycle through the screens:
-
-```text
-STATUS -> GAUGE -> CURRENT -> VBUS -> PEAK -> STATUS
-```
-
-### 7.1 STATUS Screen
-
-Shows the active servo output and the selected control mode.
-
-```text
-STATUS                    M:POT
-PWR:STD
--------------------------------
-Pulse:1500us
-Angle:90deg
-Range:1000-2000
-Rev:OFF            U/D:Mode
-```
-
-Fields:
-
-- `M`: active control mode (`POT`, `CEN`, `SWP`)
-- `PWR`: detected servo rail mode (`STD` or `HV`)
-- `Pulse`: current servo pulse width in microseconds
-- `Angle`: approximate 0-180 degree value calculated from the configured pulse range
-- `Range`: configured minimum and maximum pulse
-- `Rev`: reverse mode state
-
-In `SWP` mode, the bottom-right area changes:
-
-```text
-Rev:OFF            Cnt:12
-```
-
-If `Burn cycles` is greater than `0`, it shows remaining cycles instead:
-
-```text
-Rev:OFF            L:900
-```
-
-### 7.2 GAUGE Screen
-
-Shows servo position as a 0-100% gauge.
-
-```text
-GAUGE                     M:POT
-PWR:STD
--------------------------------
-
-        .---------.
-   0   /           \   100
-            \|
-             o      50%
-```
-
-The gauge uses the configured servo pulse range:
-
-- `0%` = configured minimum pulse
-- `100%` = configured maximum pulse
-- the needle is display-filtered to reduce small visible jitter from potentiometer noise
-
-### 7.3 CURRENT Screen
-
-Shows live current from the INA3221 channels.
-
-```text
-CURRENT                   M:POT
-PWR:STD
--------------------------------
-CH1: 125.4 mA          --
-CH2: 0.0 mA            --
-CH3: 1.25 A            WR
-S:Next H:Menu
-```
-
-Fields:
-
-- `CH1-CH3`: current per INA3221 channel
-- `--`: no alert
-- `WR`: warning threshold exceeded
-- `CR`: critical threshold exceeded
-
-The unit switches automatically:
-
-- below `1000 mA`: shown as `mA`
-- from `1000 mA`: shown as `A`
-
-### 7.4 VBUS Screen
-
-Shows bus voltage and voltage droop for each INA3221 channel.
-
-```text
-VBUS                      M:POT
-PWR:STD
--------------------------------
-1:6.05V d0.03          --
-2:6.04V d0.04          --
-3:5.91V d0.17          WR
-S:Next H:Menu
-```
-
-Fields:
-
-- left value: measured bus voltage on the channel
-- `d`: voltage droop from the highest observed bus voltage since startup/reset
-- alert token: `--`, `WR`, or `CR`
-
-This screen is useful for checking voltage sag when a servo is loaded.
-
-### 7.5 PEAK Screen
-
-Shows maximum measured current per channel.
-
-```text
-PEAK                      M:POT
-PWR:STD
--------------------------------
-CH1 max:420.0 mA
-CH2 max:0.0 mA
-CH3 max:1.80 A
-S:Next H:Menu
-```
-
-Peak values are tracked while the device is running. They are useful for checking short servo current spikes during movement or stall testing.
-
-## 8. Settings
-
-- `Min pulse`
-- `Max pulse`
-- `Reverse`
-- `Sweep cycle` (`0.5-10.0 s`, default `3.0 s`)
-- `Burn cycles` (`0` = infinite SWEEP, otherwise stop after selected cycle count)
-- `Save & exit`
-- `Cancel`
-
-Settings are stored in EEPROM.
-
-## 9. Alerts (`WR` / `CR`)
-
-- `WR` = warning threshold
-- `CR` = critical threshold
-
-Threshold values are configured in `include/config.h`.
-
-When any enabled INA3221 channel enters `WR` or `CR`, the optional alert LED on `D4` turns on.
-
-## 10. STD/HV Indication
-
-The firmware reads the servo rail voltage on `A1` through a resistor divider.
-
-- below the configured threshold: `STD`
-- above the configured threshold: `HV`
-
-The active mode is shown on the OLED and can also be indicated by LEDs:
-
-- `D7`: STD mode LED
-- `D8`: HV mode LED
-
-The measured servo rail voltage is shown in the OLED header. To calibrate it,
-compare the reading with a multimeter and set `SERVO_VSENSE_CAL_FACTOR` in
-`include/config.h` to `multimeter voltage / OLED voltage`. For example, if the
-OLED shows `4.8 V` while the multimeter reads `5.0 V`, use a factor of about
-`1.042`.
-
-## 11. Language Selection
-
-The OLED language is selected at compile time in `include/config.h`:
+The UI language is selected at compile time in `include/config.h`:
 
 ```cpp
-#define SERVO_TESTER_LANGUAGE SERVO_TESTER_LANG_EN
+#define SERVO_TESTER_LANGUAGE SERVO_TESTER_LANG_EN   // or SERVO_TESTER_LANG_CZ
 ```
 
-Available options:
+Only the selected language is compiled in, to save flash. Texts are in
+[`include/lang.h`](include/lang.h). In Czech, the screen titles are `STAV`,
+`UKAZ` and `KANALY`.
 
-- `SERVO_TESTER_LANG_EN`
-- `SERVO_TESTER_LANG_CZ`
+## 16. Troubleshooting
 
-Text resources are stored in `include/lang.h`.
+| Problem | Cause / solution |
+| --- | --- |
+| Display stays dark | Check the OLED wiring (`D9`–`D13`) and its supply. |
+| `INA3221 not found` | Check `SDA` / `SCL` on `A4` / `A5`, the INA3221 supply and the I2C address (`0x40`). |
+| Servo does not move | Check the common ground, the servo supply and the signal on `D6`. |
+| Servo hits its end stops | Narrow `Min pulse` / `Max pulse` in the settings. |
+| Rail voltage reading is wrong | Calibrate `SERVO_VSENSE_CAL_FACTOR`, check the divider values. |
+| `STD` / `HV` flickers | The rail is near 5 V; adjust `SERVO_VSENSE_HV_THRESHOLD_V` or the hysteresis. |
+| Current stops at approx. 1640 mA | Shunt limit; use smaller shunts (for example 0.05 Ω) and update `INA3221_SHUNT_OHMS_CH*`. |
+| `MAX` / `dV` values are old | Hold `DOWN` on the `CHAN` screen to reset them. |
+| Settings are lost after a firmware update | `SETTINGS_VERSION` changed; this is intentional, set them again. |
 
-## 12. Serial INA3221 Check
+### Serial check
 
-If `SERIAL_DEBUG_ENABLED` is enabled in `include/config.h`, the device prints one INA3221 status line after boot at `115200 baud`:
+If `SERIAL_DEBUG_ENABLED` is `true`, the tester prints one line at
+115200 baud after boot:
 
 - `INA3221 OK`
 - `INA3221 NOT FOUND`

@@ -14,6 +14,8 @@ public:
 
   // Runtime status/readouts in milliamps.
   bool ready() const;
+  // Clear peak currents and restart droop reference from the present bus voltages.
+  void resetPeaks();
   float ch1mA() const;
   float ch2mA() const;
   float ch3mA() const;

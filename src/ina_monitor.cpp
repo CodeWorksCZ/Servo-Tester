@@ -97,6 +97,16 @@ bool InaMonitor::ready() const
   return ready_;
 }
 
+void InaMonitor::resetPeaks()
+{
+  peakCh1mA_ = 0.0f;
+  peakCh2mA_ = 0.0f;
+  peakCh3mA_ = 0.0f;
+  busRefCh1V_ = busCh1V_;
+  busRefCh2V_ = busCh2V_;
+  busRefCh3V_ = busCh3V_;
+}
+
 float InaMonitor::ch1mA() const
 {
   return ch1mA_;

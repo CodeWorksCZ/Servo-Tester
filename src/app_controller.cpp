@@ -47,28 +47,6 @@ const char *AppController::modeLabel() const
   return "SWP";
 }
 
-uint8_t AppController::pulseToAngle(const uint16_t pulseUs, const Settings &settings) const
-{
-  // Convert pulse range to 0..180 for user-friendly display.
-  if (settings.maxPulseUs <= settings.minPulseUs)
-  {
-    return 0;
-  }
-
-  const long angle = map(pulseUs, settings.minPulseUs, settings.maxPulseUs, 0, 180);
-  if (angle < 0)
-  {
-    return 0;
-  }
-
-  if (angle > 180)
-  {
-    return 180;
-  }
-
-  return static_cast<uint8_t>(angle);
-}
-
 uint8_t AppController::pulseToPercent(const uint16_t pulseUs, const Settings &settings) const
 {
   // Convert pulse range to 0..100 for gauge screen.
@@ -166,11 +144,12 @@ void AppController::drawUi()
 
   if (uiMode_ == UI_STATUS)
   {
+    const uint8_t positionPercent = pulseToPercent(displayPulseUs_, savedSettings_);
     if (statusScreen_ == SCREEN_DEFAULT)
     {
       DisplayUi::drawStatusScreen(
           displayPulseUs_,
-          pulseToAngle(displayPulseUs_, savedSettings_),
+          positionPercent,
           savedSettings_.minPulseUs,
           savedSettings_.maxPulseUs,
           savedSettings_.reverse,
@@ -183,57 +162,25 @@ void AppController::drawUi()
     }
     else if (statusScreen_ == SCREEN_GAUGE)
     {
-      const uint8_t gaugePercent = pulseToPercent(displayPulseUs_, savedSettings_);
       DisplayUi::drawGaugeScreen(
-          gaugePercent,
-          hvMode_,
-          servoRailVoltageV_,
-          modeLabel());
-    }
-    else if (statusScreen_ == SCREEN_CURRENT)
-    {
-      DisplayUi::drawCurrentScreen(
-          inaMonitor_.ready(),
-          inaMonitor_.ch1mA(),
-          inaMonitor_.ch2mA(),
-          inaMonitor_.ch3mA(),
-          inaMonitor_.warnCh1(),
-          inaMonitor_.warnCh2(),
-          inaMonitor_.warnCh3(),
-          inaMonitor_.critCh1(),
-          inaMonitor_.critCh2(),
-          inaMonitor_.critCh3(),
-          hvMode_,
-          servoRailVoltageV_,
-          modeLabel());
-    }
-    else if (statusScreen_ == SCREEN_VBUS)
-    {
-      DisplayUi::drawVoltageScreen(
-          inaMonitor_.ready(),
-          inaMonitor_.busCh1V(),
-          inaMonitor_.busCh2V(),
-          inaMonitor_.busCh3V(),
-          inaMonitor_.droopCh1V(),
-          inaMonitor_.droopCh2V(),
-          inaMonitor_.droopCh3V(),
-          inaMonitor_.warnCh1(),
-          inaMonitor_.warnCh2(),
-          inaMonitor_.warnCh3(),
-          inaMonitor_.critCh1(),
-          inaMonitor_.critCh2(),
-          inaMonitor_.critCh3(),
+          positionPercent,
           hvMode_,
           servoRailVoltageV_,
           modeLabel());
     }
     else
     {
-      DisplayUi::drawCurrentPeakScreen(
+      const ChannelReading channels[DisplayUi::CHANNEL_COUNT] = {
+          {inaMonitor_.ch1mA(), inaMonitor_.busCh1V(), inaMonitor_.droopCh1V(), inaMonitor_.peakCh1mA(),
+           inaMonitor_.warnCh1(), inaMonitor_.critCh1()},
+          {inaMonitor_.ch2mA(), inaMonitor_.busCh2V(), inaMonitor_.droopCh2V(), inaMonitor_.peakCh2mA(),
+           inaMonitor_.warnCh2(), inaMonitor_.critCh2()},
+          {inaMonitor_.ch3mA(), inaMonitor_.busCh3V(), inaMonitor_.droopCh3V(), inaMonitor_.peakCh3mA(),
+           inaMonitor_.warnCh3(), inaMonitor_.critCh3()},
+      };
+      DisplayUi::drawChannelsScreen(
           inaMonitor_.ready(),
-          inaMonitor_.peakCh1mA(),
-          inaMonitor_.peakCh2mA(),
-          inaMonitor_.peakCh3mA(),
+          channels,
           hvMode_,
           servoRailVoltageV_,
           modeLabel());
@@ -254,7 +201,7 @@ void AppController::drawUi()
 
 void AppController::cycleStatusScreen()
 {
-  // Rotate STATUS -> GAUGE -> CURRENT -> VBUS -> PEAK -> STATUS.
+  // Rotate STATUS -> GAUGE -> CHANNELS -> STATUS.
   statusScreen_ = static_cast<StatusScreen>((statusScreen_ + 1) % SCREEN_COUNT);
 }
 
@@ -296,6 +243,11 @@ void AppController::cycleControlMode(const int8_t direction)
   if (controlMode_ == CONTROL_SWEEP)
   {
     resetSweepState();
+  }
+  else if (controlMode_ == CONTROL_POT)
+  {
+    // Start the pot filter from the current knob position, not stale state.
+    potFilterReady_ = false;
   }
 }
 
@@ -411,9 +363,10 @@ void AppController::updateServoOutput(const unsigned long nowMs)
   // Three independent output strategies: POT, CENTER, SWEEP.
   if (controlMode_ == CONTROL_POT)
   {
-    const int potRaw = analogRead(Config::POT_PIN);
-    const int control = savedSettings_.reverse ? (1023 - potRaw) : potRaw;
-    currentPulseUs_ = static_cast<uint16_t>(map(control, 0, 1023, savedSettings_.minPulseUs, savedSettings_.maxPulseUs));
+    constexpr long potMax = 1023L * Config::POT_OVERSAMPLE;
+    const long potValue = readPotFiltered();
+    const long control = savedSettings_.reverse ? (potMax - potValue) : potValue;
+    currentPulseUs_ = static_cast<uint16_t>(map(control, 0, potMax, savedSettings_.minPulseUs, savedSettings_.maxPulseUs));
   }
   else if (controlMode_ == CONTROL_CENTER)
   {
@@ -509,6 +462,51 @@ void AppController::updateServoOutput(const unsigned long nowMs)
   stabilizeDisplayPulseUs(currentPulseUs_, savedSettings_);
 }
 
+uint16_t AppController::readPotFiltered()
+{
+  // 1) Oversample: sum of N reads lowers ADC noise and adds resolution.
+  static_assert(Config::POT_OVERSAMPLE <= 4, "Oversampled value << 4 must fit in 16 bits");
+  constexpr uint16_t potMax = 1023U * Config::POT_OVERSAMPLE;
+  uint16_t sum = 0;
+  for (uint8_t i = 0; i < Config::POT_OVERSAMPLE; ++i)
+  {
+    sum += static_cast<uint16_t>(analogRead(Config::POT_PIN));
+  }
+
+  // 2) IIR low-pass in 1/16 fixed point so the output settles exactly.
+  const uint16_t targetQ4 = sum << 4;
+  if (!potFilterReady_)
+  {
+    potFilterQ4_ = targetQ4;
+    potApplied_ = sum;
+    potFilterReady_ = true;
+  }
+  else
+  {
+    const int32_t diff = static_cast<int32_t>(targetQ4) - static_cast<int32_t>(potFilterQ4_);
+    potFilterQ4_ = static_cast<uint16_t>(static_cast<int32_t>(potFilterQ4_) + (diff >> Config::POT_FILTER_SHIFT));
+  }
+  const uint16_t filtered = static_cast<uint16_t>((potFilterQ4_ + 8U) >> 4);
+
+  // 3) Hysteresis: apply only changes larger than the noise band,
+  //    but always snap to the end stops so the full range is reachable.
+  const uint16_t delta = (filtered > potApplied_) ? (filtered - potApplied_) : (potApplied_ - filtered);
+  if (delta > Config::POT_HYSTERESIS)
+  {
+    potApplied_ = filtered;
+  }
+  else if (filtered <= Config::POT_HYSTERESIS)
+  {
+    potApplied_ = 0;
+  }
+  else if (filtered >= potMax - Config::POT_HYSTERESIS)
+  {
+    potApplied_ = potMax;
+  }
+
+  return potApplied_;
+}
+
 float AppController::readServoRailVoltageV() const
 {
   // ADC divider reconstruction to servo rail voltage.
@@ -557,8 +555,13 @@ void AppController::handleUiInput(const ButtonEvent upEvent, const ButtonEvent d
   const bool upEdge = upEvent == BUTTON_PRESS;
   const bool downEdge = downEvent == BUTTON_PRESS;
   // Press edge or auto-repeat, for menu navigation and value editing.
-  const bool upPressed = upEvent != BUTTON_NONE;
-  const bool downPressed = downEvent != BUTTON_NONE;
+  const bool upPressed = upEvent == BUTTON_PRESS || upEvent == BUTTON_REPEAT;
+  const bool downPressed = downEvent == BUTTON_PRESS || downEvent == BUTTON_REPEAT;
+  // On the CHAN screen DOWN is dual-use: short tap = previous mode (on release),
+  // hold for BUTTON_LONG_PRESS_MS = reset MAX and dV.
+  const bool downDualUse = statusScreen_ == SCREEN_CHANNELS;
+  constexpr uint8_t resetRepeatCount =
+      1 + (Config::BUTTON_LONG_PRESS_MS - Config::BUTTON_REPEAT_DELAY_MS) / Config::BUTTON_REPEAT_INTERVAL_MS;
 
   // Input behavior depends on current UI mode.
   switch (uiMode_)
@@ -572,9 +575,13 @@ void AppController::handleUiInput(const ButtonEvent upEvent, const ButtonEvent d
     {
       cycleControlMode(1);
     }
-    else if (downEdge)
+    else if (downDualUse ? (downEvent == BUTTON_TAP_RELEASE) : downEdge)
     {
       cycleControlMode(-1);
+    }
+    else if (downDualUse && downEvent == BUTTON_REPEAT && buttonDown_.repeatCount == resetRepeatCount)
+    {
+      inaMonitor_.resetPeaks();
     }
     else if (selectShortPress)
     {
